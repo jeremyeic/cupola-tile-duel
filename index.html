@@ -2205,7 +2205,7 @@ const alertId = () => ls.get('cupola.alert') || '';
 const msgA = () => 'A' + SL.gid + SL.seat + (alertId() || '-');
 function alertLabel() { const t = alertId() ? 'Turn alerts: on' : 'Turn alerts when closed'; ['#alertBtn', '#sAlert'].forEach(q => { const b = $(q); if (b) b.textContent = t; }); }
 function sendAlertTopic() { if (mode === 'sound' && SL.net && SL.gid) Net.send([msgA()]); }
-function alertUrl(topic, title) { return ALERT_HOST + topic + '?' + new URLSearchParams({ title, tags: 'game_die', priority: '4', click: location.origin + location.pathname + '?g=' + SL.gid }); }
+function alertUrl(topic, title) { return ALERT_HOST + topic + '?' + new URLSearchParams({ title, tags: 'game_die', priority: '4', click: location.origin + location.pathname + (SL.gid ? '?g=' + SL.gid : '') }); }
 function postAlert(text) {
   if (!SL.oppAlert || SL.oppAlert === '-') return;
   fetch(alertUrl('cupola-' + SL.oppAlert, 'Cupola'), { method: 'POST', body: text }).catch(() => {});
