@@ -1,6 +1,6 @@
 # Cupola Tile Duel
 
-A two-player tile-drafting duel inspired by dome-tiling board games. Draft tiles from sun and moon factories, collect dome plates, and fill your 6×6 ceiling over five rounds.
+A two-player tile-drafting duel inspired by dome-tiling board games. Draft tiles from sun and moon factories, collect dome plates, and fill your 6×6 ceiling over five rounds. At the end of each round you place your own tiles on the dome and decide whether to spend bonus chips, as in the board game.
 
 **Play:** https://jeremyeic.github.io/cupola-tile-duel/
 
