@@ -116,6 +116,11 @@ box-shadow:inset 0 -2px 0 rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.35),0 
 .cell>.chip{border-width:2px}
 .lrow.ok{background:color-mix(in srgb,var(--ok) 22%,transparent);cursor:pointer;box-shadow:0 0 0 2px var(--ok)}
 .lrow.no{opacity:.4}
+#game.tiling .mktp{display:none}
+.lrow.cur{box-shadow:0 0 0 3px var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.cell.tgt{cursor:pointer;box-shadow:0 0 0 3px var(--ok),0 0 12px 2px color-mix(in srgb,var(--ok) 70%,transparent);animation:glow 1.1s ease-in-out infinite alternate;z-index:2}
+@keyframes glow{from{filter:brightness(1)}to{filter:brightness(1.35)}}
+.chips button.chip{cursor:pointer;padding:0}
 .dome{display:grid;grid-template-columns:repeat(3,auto);gap:calc(var(--u)*.14);padding:calc(var(--u)*.14);border-radius:calc(var(--u)*.5);background:var(--panel2)}
 .slot{display:grid;grid-template-columns:repeat(2,var(--u));gap:2px;padding:1px;border:1.5px solid transparent;border-radius:calc(var(--u)*.28)}
 .slot.none{border-style:dashed;border-color:var(--line)}
@@ -306,8 +311,8 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
     </div>
     <div class="cols">
       <div class="left">
-        <div class="panel" style="margin-bottom:12px"><div class="sect">Market</div><div id="market" class="market"></div></div>
-        <div class="panel"><div class="sect" id="platesLbl">Dome plates</div><div id="plates"></div></div>
+        <div class="panel mktp" style="margin-bottom:12px"><div class="sect">Market</div><div id="market" class="market"></div></div>
+        <div class="panel mktp"><div class="sect" id="platesLbl">Dome plates</div><div id="plates"></div></div>
       </div>
       <div class="right" style="display:grid;gap:12px">
         <div class="panel" id="myBoard"></div>
@@ -373,7 +378,8 @@ const Engine = (() => {
     const seed = (opts.seed || Math.floor(Math.random() * 2e9)) % 2147483646 + 1;
     const s = { v: 1, rng: seed, round: 1, phase: 'setup', setupStep: 0, cur: 0, start: 0, bag: [], tower: [],
       large: null, small: null, startTile: 'L', display: [], pile: [], specials: 9, chipBag: [], tablets: [],
-      players: [newPlayer(), newPlayer()], pending: null, log: [], last: null, summary: null, final: null, seq: 0 };
+      players: [newPlayer(), newPlayer()], pending: null, log: [], last: null, summary: null, final: null, seq: 0,
+      manual: opts.manual !== false, tiling: null };
     for (let c = 0; c < 5; c++) for (let i = 0; i < 13; i++) s.bag.push(c);
     for (let c = 0; c < 5; c++) for (let i = 0; i < 4; i++) s.chipBag.push(c);
     shuffle(s, s.chipBag);
@@ -471,6 +477,7 @@ const Engine = (() => {
     const p = s.players[i];
     const name = `P${i + 1}`;
     if (s.pending && a.t !== 'draw' && a.t !== 'keep') throw new Error('Finish choosing a drawn plate first.');
+    if (s.phase === 'tile') return applyTile(s, a, i, p, name);
     const place = (id, slot, rot) => {
       if (!(slot >= 0 && slot < 9) || p.plates[slot]) throw new Error('That dome space is taken.');
       if (!(rot >= 0 && rot < 4)) throw new Error('Bad rotation.');
@@ -550,6 +557,80 @@ const Engine = (() => {
     return s;
   }
 
+  // ---------- dome tiling (manual, as in the real game) ----------
+  function tileQueue(p) { const out = []; for (let r = 0; r < 6; r++) { const ln = p.lines[r]; if (ln.n && ln.n + (ln.x || 0) === r + 1 && candidates(p, r, ln.c).length) out.push(r); } return out; }
+  function chipLines(p) {
+    const out = [];
+    for (let r = 0; r < 6; r++) {
+      const ln = p.lines[r]; if (!(ln.n > 0 && ln.n + (ln.x || 0) < r + 1 && candidates(p, r, ln.c).length)) continue;
+      const miss = r + 1 - ln.n, pairs = Math.min(miss, Math.floor(p.chips.filter(c => c === ln.c).length / 2));
+      if (2 * pairs + 3 * (miss - pairs) <= p.chips.length) out.push(r);
+    }
+    return out;
+  }
+  // chips chosen for a line must cover all its missing spaces: pairs of the line's colour and/or sets of any 3
+  function chipSetOk(chips, idx, col, miss) {
+    if (!Array.isArray(idx) || !idx.length || new Set(idx).size !== idx.length || idx.some(k => !(k >= 0 && k < chips.length))) return false;
+    const k = idx.length, m = idx.filter(j => chips[j] === col).length, b = k - 2 * miss, a = miss - b;
+    return a >= 0 && b >= 0 && 2 * a <= m;
+  }
+  const tileHasWork = p => tileQueue(p).length > 0 || chipLines(p).length > 0;
+  function startTiling(s) {
+    s.phase = 'tile';
+    s.tiling = { order: [s.start, 1 - s.start], k: 0, res: [null, null], st: [null, null] };
+    [0, 1].forEach(i => {
+      const p = s.players[i]; const st = { ev: [], gained: 0, linesBefore: clone(p.lines), brokenBefore: p.broken.slice() };
+      for (let r = 0; r < 6; r++) { const ln = p.lines[r]; if (ln.n && !candidates(p, r, ln.c).length && rowFull(p, r)) { addBroken(s, p, ln.c, ln.n); st.ev.push({ t: 'break', r, n: ln.n, col: ln.c }); p.lines[r] = { c: -1, n: 0 }; } }
+      s.tiling.st[i] = st;
+    });
+    s.log.push(`Round ${s.round}: dome tiling.`);
+    nextTiler(s);
+  }
+  function finishTiler(s, i) {
+    const p = s.players[i], st = s.tiling.st[i];
+    const pen = BROKEN[p.broken.length], brokenN = p.broken.length;
+    s.tower.push(...p.broken); p.broken = [];
+    const startPen = s.startTile === i ? 2 : 0, before = p.score;
+    p.score = Math.max(0, p.score + st.gained - pen - startPen);
+    s.tiling.res[i] = { ev: st.ev, gained: st.gained, pen, brokenN, startPen, before, after: p.score, linesBefore: st.linesBefore, brokenBefore: st.brokenBefore };
+  }
+  function nextTiler(s) {
+    const T = s.tiling;
+    while (T.k < 2) { const i = T.order[T.k]; if (tileHasWork(s.players[i])) { s.cur = i; return; } finishTiler(s, i); T.k++; }
+    const res = T.res; s.tiling = null; finishRound(s, res);
+  }
+  function applyTile(s, a, i, p, name) {
+    const st = s.tiling.st[i]; let desc = '', done = false;
+    if (a.t === 'tile') {
+      const q = tileQueue(p); if (!q.length) throw new Error('No completed line to place.');
+      const r = q[0]; if (a.r !== r) throw new Error(`Place row ${r + 1} first: lines go up top to bottom.`);
+      const ln = p.lines[r]; if (!candidates(p, r, ln.c).includes(a.c)) throw new Error('That space cannot take this tile.');
+      const res = placeTile(s, p, r, a.c, ln.c, true); st.gained += res.pts;
+      st.ev.push({ t: 'place', r, c: a.c, col: ln.c, pts: res.pts, star: res.star ? res.star.pts : 0, sr: res.star ? res.star.r : -1, sc: res.star ? res.star.c : -1 });
+      for (let k = 0; k < ln.n - 1; k++) s.tower.push(ln.c);
+      p.lines[r] = { c: -1, n: 0 };
+      desc = `placed a ${COLOR_NAMES[ln.c]} tile in dome row ${r + 1} (+${res.pts}${res.star ? ', star' : ''})`;
+    } else if (a.t === 'usechips') {
+      const r = a.r, ln = p.lines[r];
+      if (!chipLines(p).includes(r)) throw new Error('Bonus chips cannot be used on that line.');
+      const miss = r + 1 - ln.n;
+      if (!chipSetOk(p.chips, a.idx, ln.c, miss)) throw new Error(`Line ${r + 1} needs ${miss} more: each takes 2 ${COLOR_NAMES[ln.c]} chips or any 3 chips.`);
+      a.idx.slice().sort((x, y) => y - x).forEach(k => p.chips.splice(k, 1));
+      p.used += a.idx.length; ln.x = miss;
+      st.ev.push({ t: 'chips', r, used: a.idx.length, n: miss });
+      desc = `used ${a.idx.length} bonus chips on line ${r + 1}`;
+    } else if (a.t === 'tdone') {
+      if (tileQueue(p).length) throw new Error('Place your completed lines first.');
+      desc = 'finished dome tiling'; done = true;
+    } else throw new Error('Finish dome tiling first.');
+    s.last = { p: i, t: a.t, desc };
+    s.log.push(`${name} ${desc}.`);
+    if (s.log.length > 80) s.log.splice(0, s.log.length - 80);
+    if (done || !tileHasWork(p)) { finishTiler(s, i); s.tiling.k++; nextTiler(s); }
+    s.seq++;
+    return s;
+  }
+
   function advance(s) {
     if (s.phase === 'setup') {
       if (s.setupStep === 1) s.cur = s.start;
@@ -558,7 +639,7 @@ const Engine = (() => {
     }
     const o = 1 - s.cur;
     if (canAct(s, o)) s.cur = o;
-    else if (!canAct(s, s.cur)) endRound(s);
+    else if (!canAct(s, s.cur)) { if (s.manual) startTiling(s); else endRound(s); }
   }
 
   function tryChips(chips, col, missing) {
@@ -640,8 +721,8 @@ const Engine = (() => {
     return 0;
   }
 
-  function endRound(s) {
-    const res = [0, 1].map(i => resolvePlayer(s, i));
+  function endRound(s) { finishRound(s, [0, 1].map(i => resolvePlayer(s, i))); }
+  function finishRound(s, res) {
     s.summary = { round: s.round, players: res, startHolder: s.startTile };
     s.log.push(`Round ${s.round} scored: P1 ${res[0].after}, P2 ${res[1].after}.`);
     if (s.round >= 5) {
@@ -657,7 +738,7 @@ const Engine = (() => {
     s.start = typeof s.startTile === 'number' ? s.startTile : 1 - s.start;
     s.startTile = 'L';
     fillFactories(s);
-    s.round++;
+    s.round++; s.phase = 'play';
     s.cur = s.start;
     s.log.push(`Round ${s.round} begins.`);
   }
@@ -688,9 +769,27 @@ const Engine = (() => {
     ids.forEach((id, i) => { for (let slot = 0; slot < 9; slot++) { if (p.plates[slot]) continue; for (let rot = 0; rot < 4; rot++) { const v = plateValue(p, id, slot, rot); if (!best || v > best.v) best = { i, slot, rot, v }; } } });
     return best;
   }
+  function pickChips(chips, col, miss) {
+    let left = chips.map((c, k) => k); const out = [];
+    for (let n = 0; n < miss; n++) {
+      const same = left.filter(k => chips[k] === col);
+      if (same.length >= 2) { out.push(same[0], same[1]); left = left.filter(k => k !== same[0] && k !== same[1]); continue; }
+      if (left.length < 3) return null;
+      const freq = {}; left.forEach(k => freq[chips[k]] = (freq[chips[k]] || 0) + 1);
+      left.sort((a, b) => (freq[chips[b]] - freq[chips[a]]) || ((chips[a] === col) - (chips[b] === col)) || a - b);
+      out.push(...left.splice(0, 3));
+    }
+    return out;
+  }
   function botAction(s) {
     const i = s.cur, p = s.players[i];
     if (s.phase === 'setup') { const b = bestPlacement(p, s.display); return { t: 'plate', i: b.i, slot: b.slot, rot: b.rot }; }
+    if (s.phase === 'tile') {
+      const q = tileQueue(p); if (q.length) return { t: 'tile', r: q[0], c: bestSpot(s, p, q[0], p.lines[q[0]].c) };
+      const opts = chipLines(p).sort((a, b) => ((a + 1 - p.lines[a].n) - (b + 1 - p.lines[b].n)) || b - a);
+      for (const r of opts) { const ln = p.lines[r]; const idx = pickChips(p.chips, ln.c, r + 1 - ln.n); if (idx) return { t: 'usechips', r, idx }; }
+      return { t: 'tdone' };
+    }
     if (s.pending && s.pending.p === i) {
       const b = bestPlacement(p, s.pending.drawn);
       if (b.v < 1.5 && s.pending.drawn.length < 2 && s.pile.length && p.score > 3) return { t: 'draw' };
@@ -713,7 +812,7 @@ const Engine = (() => {
   }
 
   return { PLATES, COLOR_NAMES, TABLETS, BROKEN, J, S, plateKind, plateCell, cellDef, slotOf, slotCells, posOf, rowFull, candidates,
-    newGame, apply, botAction, lineOk, moonColors, moonCount, chipOpen, tilesLeft, canAct, tabletScore, clone };
+    newGame, apply, botAction, lineOk, tileQueue, chipLines, chipSetOk, tileHasWork, moonColors, moonCount, chipOpen, tilesLeft, canAct, tabletScore, clone };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 
@@ -760,12 +859,12 @@ const nm = i => names[i] || `Player ${i + 1}`;
 // ---------- drawing helpers ----------
 const tile = (c, cls = '', attrs = '') => `<i class="t ${c === 'S' ? 'cs' : 'c' + c} ${cls}" ${attrs}></i>`;
 const btnTile = (c, cls, attrs, label) => `<button class="t hit c${c} ${cls}" ${attrs} aria-label="${label}"></button>`;
-function cellHtml(def, fill, cls = '') {
+function cellHtml(def, fill, cls = '', attrs = '') {
   if (fill !== null && fill !== undefined) return `<div class="cell ${cls}">${tile(fill, '', 'style="--s:var(--u)"')}</div>`;
   if (def === null) return `<div class="cell"></div>`;
-  if (def === 'J') return `<div class="cell g jk"></div>`;
+  if (def === 'J') return `<div class="cell g jk ${cls}" ${attrs}></div>`;
   if (def === 'S') return `<div class="cell g st"></div>`;
-  return `<div class="cell g c${def}"></div>`;
+  return `<div class="cell g c${def} ${cls}" ${attrs}></div>`;
 }
 function plateMini(id, rot, cls = '', attrs = '', tag = 'button') {
   const order = [0, 1, 3, 2]; // grid order TL TR BL BR -> positions 0,1,3,2
@@ -779,8 +878,9 @@ function render() {
   $('#emoBtn').classList.toggle('hidden', !(mode === 'bot' || mode === 'online'));
   renderSound();
   const me = seatMe() < 0 ? 0 : seatMe();
-  $('#roundLbl').textContent = S.phase === 'setup' ? 'Setup' : S.phase === 'over' ? 'Final' : `Round ${S.round} of 5`;
+  $('#roundLbl').textContent = S.phase === 'setup' ? 'Setup' : S.phase === 'over' ? 'Final' : S.phase === 'tile' ? `Round ${S.round}: tiling` : `Round ${S.round} of 5`;
   $('#scores').innerHTML = [0, 1].map(i => `<div class="pill ${S.cur === i && S.phase !== 'over' ? 'on' : ''}">${mode === 'online' ? `<i class="dot ${i === me || on.oppHere ? 'live' : ''}"></i>` : ''}<span>${esc(nm(i))}</span><b>${S.players[i].score}</b></div>`).join('');
+  $('#game').classList.toggle('tiling', S.phase === 'tile');
   renderStatus(me); renderMarket(); renderPlates(me);
   $('#myBoard').innerHTML = boardHtml(me, false);
   $('#oppBoard').innerHTML = boardHtml(1 - me, true);
@@ -798,7 +898,7 @@ function renderStatus(me) {
     if (mode === 'sound' && SL.away) t = l + `<b>Watching:</b> ${esc(nm(SL.awaySeat))} is playing both sides on their phone.`; else if (mode === 'sound' && S.cur !== me) t = l + `Waiting for ${esc(nm(S.cur))}'s move…`; else
     t = l + (S.cur === me || both ? `<b>${both ? esc(nm(S.cur)) + ', your' : 'Your'} move.</b>` : `Waiting for ${esc(nm(S.cur))}…`);
   }
-  const rd = S.phase === 'setup' ? 'Setup' : S.phase === 'over' ? 'Final' : `Round ${S.round}/5`;
+  const rd = S.phase === 'setup' ? 'Setup' : S.phase === 'over' ? 'Final' : S.phase === 'tile' ? `Round ${S.round}/5 tiling` : `Round ${S.round}/5`;
   $('#status').innerHTML = `<span class="rd">${rd} · </span>` + t;
 }
 function renderMarket() {
@@ -827,7 +927,7 @@ function renderMarket() {
 }
 function renderPlates(me) {
   const s = S, p = s.players[me], sel = ui.sel;
-  const canPick = myTurn() && (s.phase === 'setup' || (s.round < 5 && p.tokens > 0));
+  const canPick = myTurn() && (s.phase === 'setup' || (s.phase === 'play' && s.round < 5 && p.tokens > 0));
   let h = '';
   if (s.pending && s.pending.p === me && myTurn()) {
     $('#platesLbl').textContent = 'Drawn plates: keep one';
@@ -848,13 +948,25 @@ function boardHtml(i, mini) {
   const tileSel = act && sel && (sel.k === 'sun' || sel.k === 'moon');
   const plateSel = act && sel && sel.k === 'plate';
   const selCol = tileSel ? sel.c : null;
+  // dome tiling (end of round): the topmost complete line goes up first; chips can finish a line
+  const tiling = act && s.phase === 'tile';
+  const tq = tiling ? E.tileQueue(p) : [], tr = tq.length ? tq[0] : -1;
+  const tcands = tr >= 0 ? E.candidates(p, tr, p.lines[tr].c) : [];
+  const chipSel = tiling && sel && sel.k === 'tchips' ? sel.idx : null;
+  const chipLines = tiling ? E.chipLines(p) : [];
   // lines
   const lines = p.lines.map((ln, L) => {
-    let cells = '';
-    for (let j = 0; j <= L; j++) { const filled = j >= L + 1 - ln.n; cells += filled ? `<div class="cell">${tile(ln.c, '', 'style="--s:var(--u)"')}</div>` : `<div class="cell e"></div>`; }
+    let cells = ''; const x = ln.x || 0;
+    for (let j = 0; j <= L; j++) {
+      const real = j >= L + 1 - ln.n, stand = !real && j >= L + 1 - ln.n - x;
+      cells += real ? `<div class="cell">${tile(ln.c, '', 'style="--s:var(--u)"')}</div>` : stand ? `<div class="cell"><span class="chip c${ln.c}"></span></div>` : `<div class="cell e"></div>`;
+    }
     let cls = '';
     if (tileSel) cls = E.lineOk(p, L, selCol) ? 'ok' : 'no';
-    return `<div class="lrow ${cls}" ${cls === 'ok' ? `data-line="${L}" role="button" tabindex="0" aria-label="Pattern line ${L + 1}"` : ''}><span class="n">${L + 1}</span>${cells}</div>`;
+    const chipOk = chipSel && chipSel.length && chipLines.includes(L) && E.chipSetOk(p.chips, chipSel, ln.c, L + 1 - ln.n);
+    if (chipOk) cls = 'ok'; else if (L === tr) cls = 'cur';
+    const attrs = cls === 'ok' ? (chipOk ? `data-tline="${L}" role="button" tabindex="0" aria-label="Use the chips on pattern line ${L + 1}"` : `data-line="${L}" role="button" tabindex="0" aria-label="Pattern line ${L + 1}"`) : '';
+    return `<div class="lrow ${cls}" ${attrs}><span class="n">${L + 1}</span>${cells}</div>`;
   }).join('');
   // dome
   let dome = '';
@@ -862,7 +974,9 @@ function boardHtml(i, mini) {
     let pl = p.plates[slot], prev = false;
     if (plateSel && sel.slot === slot && !pl) { pl = { id: selPlateId(), rot: sel.rot }; prev = true; }
     const cells = E.slotCells(slot); const order = [0, 1, 3, 2];
-    let inner = order.map(pos => { const [r, c] = cells[pos]; const def = pl ? E.plateCell(pl.id, pl.rot, pos) : null; const f = prev ? null : p.fill[r][c]; return cellHtml(def, f, fresh.includes(`${i}:${r}:${c}`) ? 'new' : ''); }).join('');
+    let inner = order.map(pos => { const [r, c] = cells[pos]; const def = pl ? E.plateCell(pl.id, pl.rot, pos) : null; const f = prev ? null : p.fill[r][c];
+      if (r === tr && f === null && tcands.includes(c)) return cellHtml(def, f, 'tgt', `data-tcell="${r}${c}" role="button" tabindex="0" aria-label="Place the row ${r + 1} tile here"`);
+      return cellHtml(def, f, fresh.includes(`${i}:${r}:${c}`) ? 'new' : ''); }).join('');
     let cls = pl ? '' : 'none';
     if (plateSel && !p.plates[slot]) cls += ' ok';
     if (prev) cls += ' prev';
@@ -870,7 +984,7 @@ function boardHtml(i, mini) {
   }
   const brokenSlots = [1, 2, 3, 4].map((v, k) => `<div class="bslot">${p.broken[k] !== undefined ? `<div class="cell">${tile(p.broken[k], '', 'style="--s:var(--u)"')}</div>` : '<div class="cell"></div>'}−${v}</div>`).join('');
   const start = s.startTile === i ? `<div class="bslot"><span class="startt" style="--m:var(--u)">1</span>−2</div>` : '';
-  const chips = p.chips.length ? p.chips.map(c => `<span class="chip c${c}"></span>`).join('') : '<span>no chips</span>';
+  const chips = !p.chips.length ? '<span>no chips</span>' : chipLines.length ? p.chips.map((c, k) => `<button class="chip hit c${c} ${chipSel && chipSel.includes(k) ? 'sel' : ''}" data-tchip="${k}" aria-label="${CN[c]} bonus chip"></button>`).join('') : p.chips.map(c => `<span class="chip c${c}"></span>`).join('');
   const tokens = s.phase === 'play' && s.round < 5 ? `<span title="Plate tokens left this round">plates</span>${[0, 1].map(k => `<i class="tok ${k < p.tokens ? '' : 'off'}"></i>`).join('')}` : '';
   return `<div class="board ${mini ? 'mini' : ''}">
     <div class="bhead"><h3>${esc(nm(i))}${isMe && mode !== 'pass' ? '' : ''}</h3><div class="meta"><b style="color:var(--ink);font-size:16px">${p.score}</b> pts ${tokens} <span>chips ${p.chipsRound}/2</span></div></div>
@@ -891,6 +1005,14 @@ function renderBar(me) {
   else if (!myTurn()) {
     if (canUndoOnline()) acts = `<button class="btn" data-act="undo">⟲ Undo</button>`;
     msg = mode === 'online' && on.status === 'waiting' ? `Share code <b>${esc(on.code)}</b> with the other phone.` : mode === 'online' && on.status === 'away' ? `Watching. ${esc(nm(S.cur))} to move on the other phone.` : mode === 'online' && on.writing ? 'Saving move…' : mode === 'sound' ? (SL.away ? (SL.net ? 'Watching live. You can play again when they switch back.' : 'Paused while they play both sides.') : SL.net && !SL.mic ? `Waiting for ${esc(nm(S.cur))}'s move.` : `Listening for ${esc(nm(S.cur))}'s move.`) : `${esc(nm(S.cur))} is thinking…`;
+  } else if (S.phase === 'tile') {
+    const p = S.players[me], tq = E.tileQueue(p), cl = E.chipLines(p);
+    if (sel && sel.k === 'tchips') { msg = sel.idx.length ? 'Now tap the pattern line these chips finish (2 of its colour, or any 3, per missing tile).' : 'Tap bonus chips to use.'; acts = `<button class="btn" data-act="cancel">Cancel</button>`; }
+    else {
+      msg = tq.length ? `Dome tiling: tap a glowing space in row ${tq[0] + 1} for your ${CN[p.lines[tq[0]].c]} tile.` : cl.length ? 'You can tap bonus chips to finish a line, or tap Done.' : 'Tap Done.';
+      if ((mode !== 'online' && hist.length) || canUndoOnline()) acts = `<button class="btn" data-act="undo">⟲ Undo</button>`;
+      if (!tq.length) acts += `<button class="btn ok" data-act="tdone">Done</button>`;
+    }
   } else if (!sel) {
     if (S.phase === 'setup') msg = 'Pick a starting dome plate.';
     else if (S.pending) msg = 'Pick one drawn plate to keep.';
@@ -1027,7 +1149,7 @@ function buildSteps(i) {
   const clearLine = k => { if (Ls) Ls[k] = { c: -1, n: 0, ch: 0 }; };
   push({ cap: r.ev.some(e => e.t === 'place') ? `${who}'s dome before scoring. Each full pattern line sends one tile up.` : `${who} had no full lines this round.` });
   r.ev.forEach(e => {
-    if (e.t === 'chips') { if (Ls) Ls[e.r].ch = e.r + 1 - Ls[e.r].n; return push({ line: e.r, lk: 'hot', cap: `Line ${e.r + 1} was not full, so ${e.used} bonus chips stand in for the missing tile${Ls && Ls[e.r].ch > 1 ? 's' : ''}.` }); }
+    if (e.t === 'chips') { if (Ls) Ls[e.r].ch = e.n !== undefined ? e.n : e.r + 1 - Ls[e.r].n; return push({ line: e.r, lk: 'hot', cap: `Line ${e.r + 1} was not full, so ${e.used} bonus chips stand in for the missing tile${Ls && Ls[e.r].ch > 1 ? 's' : ''}.` }); }
     if (e.t === 'break') {
       push({ line: e.r, lk: 'bad', cap: `Line ${e.r + 1} is stuck: all three plates in dome row ${e.r + 1} are down and none has an empty ${CN[e.col]} space, so its ${e.n} tiles break.` });
       clearLine(e.r); if (Br) for (let k = 0; k < e.n && Br.length < 4; k++) Br.push(e.col);
@@ -1145,7 +1267,7 @@ function rules() {
   <li><b>Plate:</b> take a face-up plate and place it on an empty dome space, in any rotation. Or pay 1 point per plate to draw hidden ones, keep one and return the rest. You must take exactly 2 plates in each of rounds 1–4; the display is not refilled mid-round.</li>
   <li><b>Chip:</b> when a small factory is completely empty its bonus chip is revealed. Each player takes exactly 2 chips per round.</li></ul>
   <h3>Placing tiles</h3><p>All taken tiles go into one pattern line (line N holds N tiles, one colour per line). Extra tiles, or tiles you don't want, break: −1, −2, −3, −4 for the 1st to 4th broken tile; more are lost.</p>
-  <h3>Round end</h3><p>Top to bottom, each full line sends one tile to a matching empty space in the same dome row; the rest are discarded. A tile alone scores 1; otherwise it scores the length of its connected row plus its connected column. If no matching space exists yet the tiles wait; once all three plates of that row are down with no room, they break. Then bonus chips finish incomplete lines: 2 chips of the line's colour, or any 3 chips, stand in for one missing tile. Placement here is automatic and picks the best-scoring space.</p>
+  <h3>Round end</h3><p>Top to bottom, each full line sends one tile to a matching empty space in the same dome row; the rest are discarded. A tile alone scores 1; otherwise it scores the length of its connected row plus its connected column. If no matching space exists yet the tiles wait; once all three plates of that row are down with no room, they break. You place these yourself: tap a glowing space for each full line, top to bottom. You may also spend bonus chips to finish a line (tap the chips, then the line): 2 chips of the line's colour, or any 3 chips, stand in for each missing tile. Tap Done when finished; the other player then tiles, and the round is scored.</p>
   <h3>Two phones: internet or sound</h3><p>Both phones build the same shuffled game from a 5-character game code, then each move is sent as a short message with its move number and a checksum, over the internet, as a chirp, or both. A missed or garbled move is never applied: the waiting phone says so, and the other phone taps Resend. From the menu you can switch links mid-game, or play both sides on one phone; the other phone watches live over the internet and catches up when you switch back. Chirps can be audible or ultrasonic; each phone hears both.</p>
   <h3>Game end</h3><p>After round 5, the scoring tablets shown under the plates add their points. Scores never drop below 0.</p></div>
   <div class="row"><button class="btn pri" data-o="x">Got it</button></div>`);
@@ -1161,11 +1283,14 @@ function undo() {
 // ---------- events ----------
 document.addEventListener('click', e => {
   if (!S || $('#game').classList.contains('hidden') || e.target.closest('.veil')) return;
-  const t = e.target.closest('[data-sun],[data-moon],[data-chip],[data-disp],[data-drawn],[data-pile],[data-slot],[data-line],[data-act]');
+  const t = e.target.closest('[data-sun],[data-moon],[data-chip],[data-disp],[data-drawn],[data-pile],[data-slot],[data-line],[data-act],[data-tcell],[data-tchip],[data-tline]');
   if (!t) return;
   const d = t.dataset;
   if (d.act) return barAct(d.act);
   if (!myTurn()) return;
+  if (d.tcell !== undefined) return commit({ t: 'tile', r: +d.tcell[0], c: +d.tcell[1] });
+  if (d.tline !== undefined) return commit({ t: 'usechips', r: +d.tline, idx: ui.sel.idx.slice().sort((a, b) => a - b) });
+  if (d.tchip !== undefined) { const k = +d.tchip; if (!ui.sel || ui.sel.k !== 'tchips') ui.sel = { k: 'tchips', idx: [] }; const ix = ui.sel.idx; ix.includes(k) ? ix.splice(ix.indexOf(k), 1) : ix.push(k); if (!ix.length) ui.sel = null; return render(); }
   if (d.sun !== undefined) { const f = d.sun === 'L' ? 'L' : +d.sun; ui.sel = { k: 'sun', f, c: +d.c }; }
   else if (d.moon !== undefined) ui.sel = { k: 'moon', c: +d.moon };
   else if (d.chip !== undefined) ui.sel = { k: 'chip', f: +d.chip };
@@ -1187,6 +1312,7 @@ function barAct(a) {
   if (a === 'place' && sel && sel.slot !== null) return commit({ t: sel.src === 'd' ? 'plate' : 'keep', i: sel.i, slot: sel.slot, rot: sel.rot });
   if (a === 'chip' && sel) return commit({ t: 'chip', f: sel.f });
   if (a === 'draw' || a === 'drawmore') return commit({ t: 'draw' });
+  if (a === 'tdone') return commit({ t: 'tdone' });
 }
 $('#menuBtn').onclick = menu;
 // ---------- emotes ----------
@@ -1238,7 +1364,7 @@ $('#rulesBtn').onclick = rules;
 // ---------- local modes ----------
 function startLocal(m) {
   mode = m; hist = []; histLL = []; on.code = null; link = null; localId = newLocalId();
-  ll = { gid: newGid(), tab: TAB_OF[$('#tabSel').value] || 's', moves: [] };
+  ll = { gid: newGid(), tab: TAB_OF[$('#tabSel').value] || 'S', moves: [] };
   names = m === 'bot' ? [($('#myName').value.trim() || 'You'), 'Computer'] : ['Player 1', 'Player 2'];
   seenSummary = null; showGame(); setState(slBaseFor(ll.gid, ll.tab), true); saveLocal(); maybeBot();
 }
@@ -1257,7 +1383,7 @@ function rematch() {
   if (mode === 'sound') { $('#tabSel').value = TABS[SL.tab]; return slHost(SL.net ? 'net' : 'sound'); }
   const ns = E.newGame({ tablets: S && S.tablets.length === 4 ? 'random4' : (S && S.tablets.join() === 'rows,cols,diag' ? 'starter' : 'random3') });
   if (mode === 'online') return pushOnline(ns, true);
-  ll = { gid: newGid(), tab: TAB_OF[S && S.tablets.length === 4 ? 'random4' : (S && S.tablets.join() === 'rows,cols,diag' ? 'starter' : 'random3')] || 's', moves: [] };
+  ll = { gid: newGid(), tab: TAB_OF[S && S.tablets.length === 4 ? 'random4' : (S && S.tablets.join() === 'rows,cols,diag' ? 'starter' : 'random3')] || 'S', moves: [] };
   hist = []; histLL = []; seenSummary = null; setState(slBaseFor(ll.gid, ll.tab), true); saveLocal(); maybeBot();
 }
 $('#botBtn').onclick = () => startLocal('bot');
@@ -1757,12 +1883,12 @@ const Net = (() => {
 // X<gid><seat>: that phone is playing both sides   Y<gid><seat>: back to two phones
 const SL = { gid: null, seat: 0, tab: 's', names: ['', ''], moves: [], by: [], hashes: [], mine: '', host: false, heardOpp: false, sentJ: false, buffer: {}, warn: '', lastHeard: '', lastHeardAt: 0, net: false, mic: false, solo: false, soloStart: 0, away: false, awaySeat: 0, netFail: false };
 let slJoining = null, slJoinGid = null, ll = null, histLL = [];
-const TABS = { s: 'starter', 3: 'random3', 4: 'random4' }, TAB_OF = { starter: 's', random3: '3', random4: '4' };
-const RE_N = /^N([0-9a-z]{5})([s34])([01])([A-Za-z0-9 ]{0,10})$/, RE_J = /^J([0-9a-z]{5})([A-Za-z0-9 ]{0,10})$/, RE_M = /^M([0-9a-z]{5})([0-9a-z]{2})([a-z0-9]{1,8})([0-9a-z])$/, RE_XY = /^([XY])([0-9a-z]{5})([01])$/;
+const TABS = { s: 'starter', 3: 'random3', 4: 'random4', S: 'starter', T: 'random3', U: 'random4' }, TAB_OF = { starter: 'S', random3: 'T', random4: 'U' };
+const RE_N = /^N([0-9a-z]{5})([s34STU])([01])([A-Za-z0-9 ]{0,10})$/, RE_J = /^J([0-9a-z]{5})([A-Za-z0-9 ]{0,10})$/, RE_M = /^M([0-9a-z]{5})([0-9a-z]{2})([a-z0-9]{1,8})([0-9a-z])$/, RE_XY = /^([XY])([0-9a-z]{5})([01])$/;
 const cleanName = s => String(s || '').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 10);
 const newGid = () => Array.from({ length: 5 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 36)]).join('');
 function stateHash(st) { const str = JSON.stringify(st); let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619) >>> 0; return (h % 36).toString(36); }
-const slBaseFor = (gid, tab) => E.newGame({ seed: parseInt(gid, 36) * 7919 + 12345, tablets: TABS[tab] || 'starter' });
+const slBaseFor = (gid, tab) => E.newGame({ seed: parseInt(gid, 36) * 7919 + 12345, tablets: TABS[tab] || 'starter', manual: /[STU]/.test(tab) });
 const slBase = () => slBaseFor(SL.gid, SL.tab);
 function encodeMove(a, ns) {
   switch (a.t) {
@@ -1772,6 +1898,9 @@ function encodeMove(a, ns) {
     case 'moon': return 'm' + a.c + (a.line + 1);
     case 'chip': return 'c' + a.f;
     case 'sun': return 's' + (a.f === 'L' ? 4 : a.f) + a.c + (a.line + 1) + (a.f === 'L' ? '' : ns.small[a.f].moon.slice().reverse().join(''));
+    case 'tile': return 't' + a.r + a.c;
+    case 'usechips': return 'u' + a.r + a.idx.reduce((m, k) => m | (1 << k), 0).toString(36).padStart(2, '0');
+    case 'tdone': return 'f';
   }
   throw new Error('Unknown move');
 }
@@ -1783,6 +1912,9 @@ function decodeMove(code) {
   if (k === 'm') return { t: 'moon', c: d[0], line: d[1] - 1 };
   if (k === 'c') return { t: 'chip', f: d[0] };
   if (k === 's') return { t: 'sun', f: d[0] === 4 ? 'L' : d[0], c: d[1], line: d[2] - 1, order: d.slice(3) };
+  if (k === 't') return { t: 'tile', r: d[0], c: d[1] };
+  if (k === 'u') { const m = parseInt(code.slice(2, 4), 36), idx = []; for (let b = 0; b < 12; b++) if (m & (1 << b)) idx.push(b); return { t: 'usechips', r: d[0], idx }; }
+  if (k === 'f') return { t: 'tdone' };
   throw new Error('Unknown move code');
 }
 const msgM = n => 'M' + SL.gid + n.toString(36).padStart(2, '0') + SL.moves[n - 1] + SL.hashes[n - 1];
@@ -1923,7 +2055,7 @@ function slMyName() { const v = cleanName($('#slName').value); ls.set('cupola.sl
 async function slHost(via) {
   const nmv = slMyName();
   if (via === 'sound' && !(await slEnsureSound())) return;
-  slStartGame(newGid(), 0, TAB_OF[$('#tabSel').value] || 's', nmv, '', { net: via === 'net', mic: via === 'sound', host: true });
+  slStartGame(newGid(), 0, TAB_OF[$('#tabSel').value] || 'S', nmv, '', { net: via === 'net', mic: via === 'sound', host: true });
   slSend([msgN()]);
   if (via === 'net') codeSheet();
 }
