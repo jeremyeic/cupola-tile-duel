@@ -732,7 +732,7 @@ function notifyTurn() {
   const fl = document.createElement('div'); fl.className = 'flash'; fl.setAttribute('aria-hidden', 'true');
   const lb = document.createElement('span'); lb.textContent = 'Your move'; fl.appendChild(lb);
   document.body.appendChild(fl); setTimeout(() => fl.remove(), 1400);
-  try { if (navigator.vibrate) navigator.vibrate([90, 60, 90]); } catch (e) {}
+  try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([90, 60, 90]); } catch (e) {}
   if (!soundOn || !audio || mode === 'sound') return;
   try {
     const t0 = audio.currentTime;
