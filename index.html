@@ -213,6 +213,7 @@ box-shadow:inset 0 -2px 0 rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.35),0 
 .slog{list-style:none;margin:6px 0 0;padding:0;font-size:12px;color:var(--mute);max-height:180px;overflow:auto}.slog li{padding:2px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.slog .out{color:var(--ink)}.slog .err{color:var(--hot)}
 details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:32px;display:flex;align-items:center}
 .sset label{display:block;font-size:13px;color:var(--mute);margin-top:8px}
+.seg{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.seg>span{font-size:13px;color:var(--mute);margin-right:2px}.seg .btn[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}#sUltraHint .btn{min-height:30px;padding:2px 10px;margin-left:4px}
 .grow{display:flex;gap:8px;align-items:stretch}
 .grow .open{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;align-items:center;min-height:56px}
 .grow .open b{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -278,8 +279,10 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
           <div class="sect" style="margin-top:12px">By sound, no internet</div>
           <div class="row"><button class="btn" id="slHost">Host by sound</button><button class="btn" id="slJoin">Join by sound</button></div>
           <div class="row"><button class="btn" id="slTest">Test speaker</button></div>
+          <div class="seg" role="group" aria-label="Chirp type"><span>Chirps</span><button class="btn" data-kind="aud" aria-pressed="true">Audible</button><button class="btn" data-kind="ultra" aria-pressed="false">Ultrasonic</button></div>
+          <p class="note ultraNote hidden">Ultrasonic chirps are nearly silent. Hold the phones 10–30 cm apart, speaker toward the other phone's bottom edge (where the mic is). Bluetooth speakers, headphones and thick cases can block it, and some kids and pets can still hear it. Each phone hears both kinds, so the other phone can stay on Audible.</p>
         </div>
-        <p class="note">The host's scoring tablets (chosen above) are used. For sound: turn off Silent mode, volume up, phones 30–100 cm apart. Internet games pass only the moves through ntfy.sh, a free public relay. <span id="offline"></span></p>
+        <p class="note">The host's scoring tablets (chosen above) are used. For sound: turn off Silent mode and turn the volume up. Audible chirps work 30–100 cm apart; ultrasonic needs 10–30 cm. Internet games pass only the moves through ntfy.sh, a free public relay. <span id="offline"></span></p>
       </div>
     </div>
   </section>
@@ -297,11 +300,13 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
       <div class="diag" id="sCodeLine" style="font-size:14px;color:var(--ink)"></div>
       <div class="swarn hidden" id="sWarn" role="status"></div>
       <div class="srow"><button class="btn" id="sNet">Use internet</button><button class="btn" id="sOn">Use sound</button><button class="btn" id="sResend">Resend my moves</button><button class="btn" id="sTest">Test speaker</button></div>
+      <div class="seg" id="sKind" role="group" aria-label="Chirp type"><span>Chirps</span><button class="btn" data-kind="aud" aria-pressed="true">Audible</button><button class="btn" data-kind="ultra" aria-pressed="false">Ultrasonic</button></div>
+      <div class="swarn hidden" id="sUltraHint" role="status">Nothing heard back by ultrasonic yet. If the other phone isn't updating, hold the phones closer (10–30 cm) or <button class="btn" data-kind="aud">switch to Audible</button></div>
       <div class="diag" id="sDiag"></div>
       <details class="sset"><summary>Connection settings and log</summary>
-        <label for="sProto">Chirp type</label><select id="sProto"><option value="GGWAVE_PROTOCOL_AUDIBLE_FAST">Audible, fast (about 1.5 s)</option><option value="GGWAVE_PROTOCOL_AUDIBLE_FASTEST">Audible, fastest (about 1 s)</option><option value="GGWAVE_PROTOCOL_AUDIBLE_NORMAL">Audible, most reliable (slower)</option></select>
+        <label for="sProto">Chirp type</label><select id="sProto"><option value="GGWAVE_PROTOCOL_AUDIBLE_FAST">Audible, fast (about 1.5 s)</option><option value="GGWAVE_PROTOCOL_AUDIBLE_FASTEST">Audible, fastest (about 1 s)</option><option value="GGWAVE_PROTOCOL_AUDIBLE_NORMAL">Audible, most reliable (slower)</option><option value="GGWAVE_PROTOCOL_ULTRASOUND_FAST">Ultrasonic, fast (about 1.5 s)</option><option value="GGWAVE_PROTOCOL_ULTRASOUND_FASTEST">Ultrasonic, fastest (about 1 s)</option><option value="GGWAVE_PROTOCOL_ULTRASOUND_NORMAL">Ultrasonic, most reliable (slower)</option></select>
         <label for="sVol">Chirp volume <span id="sVolVal"></span></label><input type="range" id="sVol" min="10" max="100" step="5">
-        <p class="note">Both phones must use the same chirp type.</p>
+        <p class="note">Each phone hears every chirp type, so the two phones don't need to match. The volume slider is remembered separately for audible and ultrasonic.</p>
         <ul class="slog" id="sLog"></ul>
       </details>
     </div>
@@ -1128,12 +1133,12 @@ function menu() {
     <button class="btn" data-o="sound">Turn alert sound: ${soundOn ? 'on' : 'off'}</button>
     ${(mode !== 'online' && hist.length) || canUndoOnline() ? '<button class="btn" data-o="undo">⟲ Undo last move</button>' : ''}
     ${mode === 'online' && S.phase !== 'over' && on.status !== 'away' ? '<button class="btn" data-o="one">Switch to one phone</button>' : ''}
-    ${mode === 'sound' ? `<div class="mute">Game ${esc(SL.gid.toUpperCase())} · you are ${esc(nm(SL.seat))}</div><button class="btn" data-o="resend">Resend my moves</button><button class="btn" data-o="solo">${SL.solo ? 'Switch back to two phones' : 'Switch to one phone (play both sides here)'}</button><button class="btn" data-o="lnet">${SL.net ? 'Stop using the internet' : 'Use the internet'}</button>${typeof ggwave_factory === 'function' ? `<button class="btn" data-o="lsnd">${SL.mic ? 'Stop using sound' : 'Use sound'}</button>` : ''}` : ''}
+    ${mode === 'sound' ? `<div class="mute">Game ${esc(SL.gid.toUpperCase())} · you are ${esc(nm(SL.seat))}</div><button class="btn" data-o="resend">Resend my moves</button><button class="btn" data-o="solo">${SL.solo ? 'Switch back to two phones' : 'Switch to one phone (play both sides here)'}</button><button class="btn" data-o="lnet">${SL.net ? 'Stop using the internet' : 'Use the internet'}</button>${typeof ggwave_factory === 'function' ? `<button class="btn" data-o="lsnd">${SL.mic ? 'Stop using sound' : 'Use sound'}</button><button class="btn" data-o="kind">${Snd.ultra ? 'Switch to audible chirps' : 'Switch to ultrasonic chirps (near-silent)'}</button>` : ''}` : ''}
     ${mode !== 'online' && mode !== 'sound' && S.phase !== 'over' ? `<button class="btn" data-o="two">${link ? 'Switch back to two phones (' + esc(link.code) + ')' : 'Switch to two phones'}</button>` : ''}
     <button class="btn" data-o="again">${mode === 'online' ? 'Restart this game for both' : mode === 'sound' ? 'New game (you host)' : 'New game'}</button>
     <button class="btn" data-o="home">Leave to home</button><button class="btn pri" data-o="close">Back to game</button></div>`);
   v.onclick = e => { const o = e.target.closest('[data-o]'); if (!o) return; const k = o.dataset.o; closeSheet();
-    if (k === 'rules') rules(); if (k === 'log') logSheet(); if (k === 'undo') undo(); if (k === 'again') rematch(); if (k === 'home') goHome(); if (k === 'sound') { soundOn = !soundOn; ls.set('cupola.sound', soundOn ? 'on' : 'off'); toast(soundOn ? 'Turn alert sound on' : 'Turn alert sound off'); if (soundOn) notifyTurn(); } if (k === 'one') toOnePhone(); if (k === 'two') { if (on.db) toTwoPhones(); else slUpgradeSheet(); } if (k === 'resend') slResend(); if (k === 'solo') slSolo(!SL.solo); if (k === 'lnet') slSetNet(!SL.net); if (k === 'lsnd') slSetMic(!SL.mic); };
+    if (k === 'rules') rules(); if (k === 'log') logSheet(); if (k === 'undo') undo(); if (k === 'again') rematch(); if (k === 'home') goHome(); if (k === 'sound') { soundOn = !soundOn; ls.set('cupola.sound', soundOn ? 'on' : 'off'); toast(soundOn ? 'Turn alert sound on' : 'Turn alert sound off'); if (soundOn) notifyTurn(); } if (k === 'one') toOnePhone(); if (k === 'two') { if (on.db) toTwoPhones(); else slUpgradeSheet(); } if (k === 'resend') slResend(); if (k === 'solo') slSolo(!SL.solo); if (k === 'lnet') slSetNet(!SL.net); if (k === 'lsnd') slSetMic(!SL.mic); if (k === 'kind') setUltra(!Snd.ultra); };
 }
 function logSheet() { const v = sheet(`<h2>Game log</h2>${S.log.slice().reverse().map(l => `<div class="ev">${esc(l.replace(/P(\d)/g, (m, d) => nm(+d - 1)))}</div>`).join('')}<div class="row"><button class="btn pri" data-o="x">Close</button></div>`); v.onclick = e => { if (e.target.closest('[data-o]')) closeSheet(); }; }
 function rules() {
@@ -1147,7 +1152,7 @@ function rules() {
   <li><b>Chip:</b> when a small factory is completely empty its bonus chip is revealed. Each player takes exactly 2 chips per round.</li></ul>
   <h3>Placing tiles</h3><p>All taken tiles go into one pattern line (line N holds N tiles, one colour per line). Extra tiles, or tiles you don't want, break: −1, −2, −3, −4 for the 1st to 4th broken tile; more are lost.</p>
   <h3>Round end</h3><p>Top to bottom, each full line sends one tile to a matching empty space in the same dome row; the rest are discarded. A tile alone scores 1; otherwise it scores the length of its connected row plus its connected column. If no matching space exists yet the tiles wait; once all three plates of that row are down with no room, they break. Then bonus chips finish incomplete lines: 2 chips of the line's colour, or any 3 chips, stand in for one missing tile. Placement here is automatic and picks the best-scoring space.</p>
-  <h3>Two phones: internet or sound</h3><p>Both phones build the same shuffled game from a 5-character game code, then each move is sent as a short message with its move number and a checksum, over the internet, as a chirp, or both. A missed or garbled move is never applied: the waiting phone says so, and the other phone taps Resend. From the menu you can switch links mid-game, or play both sides on one phone; the other phone watches live over the internet and catches up when you switch back.</p>
+  <h3>Two phones: internet or sound</h3><p>Both phones build the same shuffled game from a 5-character game code, then each move is sent as a short message with its move number and a checksum, over the internet, as a chirp, or both. A missed or garbled move is never applied: the waiting phone says so, and the other phone taps Resend. From the menu you can switch links mid-game, or play both sides on one phone; the other phone watches live over the internet and catches up when you switch back. Chirps can be audible or ultrasonic (nearly silent, 15–20 kHz, best with the phones 10–30 cm apart). Each phone hears both kinds, so you can switch at any time.</p>
   <h3>Game end</h3><p>After round 5, the scoring tablets shown under the plates add their points. Scores never drop below 0.</p></div>
   <div class="row"><button class="btn pri" data-o="x">Got it</button></div>`);
   v.onclick = e => { if (e.target.closest('[data-o]')) closeSheet(); };
@@ -1523,7 +1528,10 @@ $('#joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinOnl
 // ---------- sound link: audio (adapted from Chirp Tac Toe) ----------
 const Snd = (() => {
   const RATE = 48000;
-  const opt = { proto: ls.get('cupola.proto') || 'GGWAVE_PROTOCOL_AUDIBLE_FAST', vol: +(ls.get('cupola.vol') || 80) };
+  const opt = { proto: ls.get('cupola.proto') || 'GGWAVE_PROTOCOL_AUDIBLE_FAST', vol: +(ls.get('cupola.vol') || 80), uvol: +(ls.get('cupola.uvol') || 100) };
+  // Ultrasonic chirps sit at about 15-20 kHz; phone speakers are weaker up there, so they get their own (louder) volume
+  const ultra = () => /ULTRASOUND/.test(opt.proto);
+  const volNow = () => ultra() ? opt.uvol : opt.vol;
   let ctx = null, gg = null, inst = null, stream = null, src = null, proc = null, feed = null;
   let started = false, listening = false, sending = false, lastSent = '', lastSentAt = 0, queue = [], err = '';
   const logList = [];
@@ -1647,10 +1655,10 @@ const Snd = (() => {
       const text = queue.shift();
       lastSent = text; lastSentAt = Date.now();
       try {
-        const w = gg.encode(inst, text, gg.ProtocolId[opt.proto], opt.vol);
+        const w = gg.encode(inst, text, gg.ProtocolId[opt.proto], volNow());
         const f = new Float32Array(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength));
         const how = await playSamples(f);
-        log('out', 'Sent ' + text + (how === 'webaudio' ? ' (Web Audio)' : ''));
+        log('out', 'Sent ' + text + (ultra() ? ' (ultrasonic)' : '') + (how === 'webaudio' ? ' (Web Audio)' : ''));
       } catch (e) { log('err', 'Send failed: ' + (e.message || e)); }
       if (queue.length) await sleep(300);
     }
@@ -1671,9 +1679,9 @@ const Snd = (() => {
     sending = true; onChange();
     setSession('playback'); await sleep(200);
     try {
-      const w = gg.encode(inst, 'speaker test', gg.ProtocolId[opt.proto], opt.vol);
+      const w = gg.encode(inst, 'speaker test', gg.ProtocolId[opt.proto], volNow());
       const how = await playSamples(new Float32Array(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength)));
-      log('out', 'Sent speaker test' + (how === 'webaudio' ? ' (Web Audio)' : ''));
+      log('out', 'Sent speaker test' + (ultra() ? ' (ultrasonic)' : '') + (how === 'webaudio' ? ' (Web Audio)' : ''));
     } finally { setSession('auto'); sending = false; onChange(); }
   }
   // iOS pauses the mic when the page is hidden; bring it back when visible
@@ -1690,13 +1698,16 @@ const Snd = (() => {
   function diag() {
     return 'Audio ' + (ctx ? ctx.state + ' @ ' + ctx.sampleRate + ' Hz' : 'not started') +
       ' · mic ' + (listening ? 'on' : 'off') + ' · session ' + (navigator.audioSession ? navigator.audioSession.type : 'n/a') +
-      ' · speaker ' + (playerUnlocked ? 'ready' : 'locked') + ' · ' + (inst === null ? 'decoder not loaded' : 'decoder ready') + (err ? ' · ' + err : '');
+      ' · speaker ' + (playerUnlocked ? 'ready' : 'locked') + ' · ' + (inst === null ? 'decoder not loaded' : 'decoder ready') + ' · sending ' + (ultra() ? 'ultrasonic' : 'audible') + ' (hears both)' + (err ? ' · ' + err : '');
   }
   return {
     start, stop, send, test, diag, opt, log: logList,
     get started() { return started; }, get listening() { return listening; }, get sending() { return sending; }, get queued() { return queue.length; },
+    get ultra() { return ultra(); }, get vol() { return volNow(); }, get lastSentAt() { return lastSentAt; },
     set onText(f) { onText = f; }, set onChange(f) { onChange = f; }, set onLevel(f) { onLevel = f; },
-    setProto(p) { opt.proto = p; ls.set('cupola.proto', p); }, setVol(v) { opt.vol = v; ls.set('cupola.vol', String(v)); }
+    setProto(p) { opt.proto = p; ls.set('cupola.proto', p); onChange(); },
+    setVol(v) { if (ultra()) { opt.uvol = v; ls.set('cupola.uvol', String(v)); } else { opt.vol = v; ls.set('cupola.vol', String(v)); } },
+    setUltra(on) { this.setProto(on ? opt.proto.replace('AUDIBLE', 'ULTRASOUND') : opt.proto.replace('ULTRASOUND', 'AUDIBLE')); }
   };
 })();
 
@@ -2002,7 +2013,10 @@ function renderSound() {
   $('#nChipText').textContent = !SL.net ? 'Internet off' : SL.netFail ? 'Internet: not sent' : Net.status === 'live' ? 'Internet live' : Net.status === 'offline' ? 'No internet' : 'Connecting…';
   const sst = Snd.sending ? 'send' : Snd.listening ? 'listen' : 'off';
   $('#sChip').className = 'schip ' + sst;
-  $('#sChipText').textContent = Snd.sending ? 'Chirping…' : Snd.listening ? 'Listening' : SL.mic ? 'Sound paused' : 'Sound off';
+  $('#sChipText').textContent = (Snd.sending ? 'Chirping…' : Snd.listening ? 'Listening' : SL.mic ? 'Sound paused' : 'Sound off') + (SL.mic && Snd.ultra ? ' · ultrasonic' : '');
+  $('#sKind').classList.toggle('hidden', !SL.mic);
+  const uHint = SL.mic && Snd.ultra && Snd.started && !SL.solo && Snd.lastSentAt && (!SL.lastHeardAt || SL.lastHeardAt < Snd.lastSentAt) && Date.now() - Snd.lastSentAt > 20000;
+  $('#sUltraHint').classList.toggle('hidden', !uHint);
   $('#sOn').textContent = Snd.started ? 'Stop sound' : SL.mic ? 'Turn on sound' : 'Use sound';
   $('#sOn').classList.toggle('pri', SL.mic && !Snd.started);
   $('#sNet').textContent = SL.net ? 'Stop internet' : 'Use internet';
@@ -2019,15 +2033,27 @@ setInterval(() => { if (mode === 'sound') renderSound(); }, 5000);
 $('#sOn').onclick = () => slSetMic(!Snd.started);
 $('#sNet').onclick = () => slSetNet(!SL.net);
 $('#sResend').onclick = slResend;
-$('#sTest').onclick = () => Snd.test().catch(e => toast(e.message || String(e)));
+const testSpeaker = () => { if (Snd.ultra) toast('Ultrasonic test: you may hear only a faint tick, or nothing'); return Snd.test().catch(e => toast(e.message || String(e))); };
+$('#sTest').onclick = testSpeaker;
 $('#slHost').onclick = () => slHost('sound');
 $('#slJoin').onclick = slJoinSound;
 $('#nlHost').onclick = () => slHost('net');
 $('#nlJoin').onclick = slJoinNet;
 $('#nlCode').addEventListener('keydown', e => { if (e.key === 'Enter') slJoinNet(); });
-$('#slTest').onclick = () => Snd.test().catch(e => toast(e.message || String(e)));
-$('#sProto').value = Snd.opt.proto; $('#sProto').onchange = e => Snd.setProto(e.target.value);
-$('#sVol').value = Snd.opt.vol; $('#sVolVal').textContent = Snd.opt.vol + '%';
+$('#slTest').onclick = testSpeaker;
+function syncKind() {
+  document.querySelectorAll('.seg [data-kind]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.kind === 'ultra') === Snd.ultra)));
+  document.querySelectorAll('.ultraNote').forEach(n => n.classList.toggle('hidden', !Snd.ultra));
+  $('#sProto').value = Snd.opt.proto; $('#sVol').value = Snd.vol; $('#sVolVal').textContent = Snd.vol + '%';
+}
+function setUltra(on) {
+  if (on === Snd.ultra) return;
+  Snd.setUltra(on); syncKind();
+  toast(on ? 'Ultrasonic chirps: nearly silent. Hold the phones close.' : 'Audible chirps');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (b) setUltra(b.dataset.kind === 'ultra'); });
+$('#sProto').onchange = e => { Snd.setProto(e.target.value); syncKind(); };
+syncKind();
 $('#sVol').oninput = e => { Snd.setVol(+e.target.value); $('#sVolVal').textContent = e.target.value + '%'; };
 { const n = ls.get('cupola.slname'); if (n) $('#slName').value = n; }
 if (document.querySelector('link[rel=manifest]')) {
