@@ -201,7 +201,7 @@ box-shadow:inset 0 -2px 0 rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.35),0 
 .lobby{display:grid;gap:6px;margin-top:10px}
 .lobby button{display:flex;justify-content:space-between;align-items:center;text-align:left}
 .sbar{margin-bottom:12px;display:grid;gap:8px}
-.srow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.srow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sbtns{flex-wrap:nowrap}.sbtns .btn{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}.sbar .smeter{height:4px;margin:8px 0 2px}
 .schip{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;padding:6px 12px;border-radius:999px;background:var(--panel2);white-space:nowrap}
 .schip i{width:10px;height:10px;border-radius:50%;background:#8a90c0}
 .schip.listen i{background:var(--ok);animation:blink 1.4s infinite}.schip.send i{background:var(--hot)}.schip.send{background:color-mix(in srgb,var(--hot) 18%,var(--panel2))}
@@ -213,7 +213,7 @@ box-shadow:inset 0 -2px 0 rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.35),0 
 .slog{list-style:none;margin:6px 0 0;padding:0;font-size:12px;color:var(--mute);max-height:180px;overflow:auto}.slog li{padding:2px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.slog .out{color:var(--ink)}.slog .err{color:var(--hot)}
 details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:32px;display:flex;align-items:center}
 .sset label{display:block;font-size:13px;color:var(--mute);margin-top:8px}
-.seg{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.seg>span{font-size:13px;color:var(--mute);margin-right:2px}.seg .btn[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}#sUltraHint .btn{min-height:30px;padding:2px 10px;margin-left:4px}
+.seg{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.seg>span{font-size:13px;color:var(--mute);margin-right:2px}.seg .btn[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}#offline:empty,#mygamesPanel .note:empty{display:none}
 .grow{display:flex;gap:8px;align-items:stretch}
 .grow .open{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;align-items:center;min-height:56px}
 .grow .open b{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -237,7 +237,7 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
     <div class="hero">
       <div>
         <h1>Cupola</h1>
-        <p>A tile-drafting duel for two. Take tiles from the sun and moon factories, collect dome plates, and fill your ceiling over five rounds. Play on two phones, pass one phone, or practise against the computer.</p>
+        <p>A tile-drafting duel for two.</p>
       </div>
       <svg class="domeart" id="art" viewBox="0 0 200 200" aria-hidden="true"></svg>
     </div>
@@ -258,8 +258,7 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
       </div>
       <div class="panel card">
         <h2>One phone</h2>
-        <div class="mute">Practise against the computer or pass the phone back and forth.</div>
-        <label class="sect" for="tabSel" style="display:block;margin-top:10px">End-game scoring tablets</label>
+        <label class="sect" for="tabSel" style="display:block;margin-top:10px">Scoring tablets</label>
         <select id="tabSel"><option value="starter">Starter: rows, columns, diagonals</option><option value="random3">Random 3</option><option value="random4">Random 4</option></select>
         <div class="row"><button class="btn pri" id="botBtn">Play the computer</button><button class="btn" id="passBtn">Pass and play</button></div>
         <div class="row"><button class="btn hidden" id="contBtn">Continue last game</button></div>
@@ -267,22 +266,18 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
       </div>
       <div class="panel card" id="soundCard">
         <h2>Two phones</h2>
-        <div class="mute" id="slState">Play over the internet with a game code, or with no internet at all: moves can travel as short chirps between the phones. Switch between them, or onto one phone, during a game.</div>
-        <label class="sect" for="slName" style="display:block;margin-top:10px">Your name</label>
-        <input id="slName" maxlength="10" placeholder="Your name" autocomplete="nickname">
+        <input id="slName" maxlength="10" placeholder="Your name" aria-label="Your name" autocomplete="nickname" style="margin-top:10px">
         <div id="netUi">
-          <div class="sect" style="margin-top:12px">Over the internet</div>
+          <div class="sect" style="margin-top:12px">Online</div>
           <div class="row"><button class="btn pri" id="nlHost">Host online</button></div>
           <div class="row"><input id="nlCode" maxlength="5" placeholder="Game code" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase"><button class="btn" id="nlJoin">Join online</button></div>
         </div>
         <div id="slSoundUi">
           <div class="sect" style="margin-top:12px">By sound, no internet</div>
           <div class="row"><button class="btn" id="slHost">Host by sound</button><button class="btn" id="slJoin">Join by sound</button></div>
-          <div class="row"><button class="btn" id="slTest">Test speaker</button></div>
-          <div class="seg" role="group" aria-label="Chirp type"><span>Chirps</span><button class="btn" data-kind="aud" aria-pressed="true">Audible</button><button class="btn" data-kind="ultra" aria-pressed="false">Ultrasonic</button></div>
-          <p class="note ultraNote hidden">Ultrasonic chirps are nearly silent. Hold the phones 10–30 cm apart, speaker toward the other phone's bottom edge (where the mic is). Bluetooth speakers, headphones and thick cases can block it, and some kids and pets can still hear it. Each phone hears both kinds, so the other phone can stay on Audible.</p>
+          <div class="seg" role="group" aria-label="Chirp type"><span>Chirps</span><button class="btn" data-kind="aud" aria-pressed="true">Audible</button><button class="btn" data-kind="ultra" aria-pressed="false">Ultrasonic</button><button class="btn" id="slTest">Test</button></div>
         </div>
-        <p class="note">The host's scoring tablets (chosen above) are used. For sound: turn off Silent mode and turn the volume up. Audible chirps work 30–100 cm apart; ultrasonic needs 10–30 cm. Internet games pass only the moves through ntfy.sh, a free public relay. <span id="offline"></span></p>
+        <p class="note" id="offline"></p>
       </div>
     </div>
   </section>
@@ -296,17 +291,15 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
     </div>
     <div class="status" id="status"></div>
     <div class="panel sbar hidden" id="soundBar">
-      <div class="srow"><span class="schip off" id="nChip"><i></i><span id="nChipText">Internet off</span></span><span class="schip off" id="sChip"><i></i><span id="sChipText">Sound off</span></span><div class="smeter" id="sMeterBox" aria-hidden="true"><i id="sMeter"></i></div></div>
-      <div class="diag" id="sCodeLine" style="font-size:14px;color:var(--ink)"></div>
+      <div class="srow"><span class="schip off" id="nChip"><i></i><span id="nChipText">Internet off</span></span><span class="schip off" id="sChip"><i></i><span id="sChipText">Sound off</span></span><span class="diag" id="sCodeLine" style="font-size:14px;color:var(--ink)"></span></div>
+      <div class="smeter" id="sMeterBox" aria-hidden="true"><i id="sMeter"></i></div>
       <div class="swarn hidden" id="sWarn" role="status"></div>
-      <div class="srow"><button class="btn" id="sNet">Use internet</button><button class="btn" id="sOn">Use sound</button><button class="btn" id="sResend">Resend my moves</button><button class="btn" id="sTest">Test speaker</button></div>
-      <div class="seg" id="sKind" role="group" aria-label="Chirp type"><span>Chirps</span><button class="btn" data-kind="aud" aria-pressed="true">Audible</button><button class="btn" data-kind="ultra" aria-pressed="false">Ultrasonic</button></div>
-      <div class="swarn hidden" id="sUltraHint" role="status">Nothing heard back by ultrasonic yet. If the other phone isn't updating, hold the phones closer (10–30 cm) or <button class="btn" data-kind="aud">switch to Audible</button></div>
-      <div class="diag" id="sDiag"></div>
-      <details class="sset"><summary>Connection settings and log</summary>
-        <label for="sProto">Chirp type</label><select id="sProto"><option value="GGWAVE_PROTOCOL_AUDIBLE_FAST">Audible, fast (about 1.5 s)</option><option value="GGWAVE_PROTOCOL_AUDIBLE_FASTEST">Audible, fastest (about 1 s)</option><option value="GGWAVE_PROTOCOL_AUDIBLE_NORMAL">Audible, most reliable (slower)</option><option value="GGWAVE_PROTOCOL_ULTRASOUND_FAST">Ultrasonic, fast (about 1.5 s)</option><option value="GGWAVE_PROTOCOL_ULTRASOUND_FASTEST">Ultrasonic, fastest (about 1 s)</option><option value="GGWAVE_PROTOCOL_ULTRASOUND_NORMAL">Ultrasonic, most reliable (slower)</option></select>
-        <label for="sVol">Chirp volume <span id="sVolVal"></span></label><input type="range" id="sVol" min="10" max="100" step="5">
-        <p class="note">Each phone hears every chirp type, so the two phones don't need to match. The volume slider is remembered separately for audible and ultrasonic.</p>
+      <div class="srow sbtns"><button class="btn" id="sNet">Use internet</button><button class="btn" id="sOn">Use sound</button><button class="btn" id="sResend">Resend</button></div>
+      <details class="sset"><summary>Settings and log</summary>
+        <div class="seg" id="sKind" role="group" aria-label="Chirp type"><span>Chirps</span><button class="btn" data-kind="aud" aria-pressed="true">Audible</button><button class="btn" data-kind="ultra" aria-pressed="false">Ultrasonic</button><button class="btn" id="sTest">Test</button></div>
+        <label for="sSpeed">Speed</label><select id="sSpeed"><option value="FAST">Fast</option><option value="FASTEST">Fastest</option><option value="NORMAL">Most reliable</option></select>
+        <label for="sVol">Volume <span id="sVolVal"></span></label><input type="range" id="sVol" min="10" max="100" step="5">
+        <div class="diag" id="sDiag" style="margin-top:8px"></div>
         <ul class="slog" id="sLog"></ul>
       </details>
     </div>
@@ -896,7 +889,7 @@ function renderBar(me) {
   if (S.phase === 'over') { msg = 'Game over.'; acts = `<button class="btn pri" data-act="final">Results</button>`; }
   else if (!myTurn()) {
     if (canUndoOnline()) acts = `<button class="btn" data-act="undo">⟲ Undo</button>`;
-    msg = mode === 'online' && on.status === 'waiting' ? `Share code <b>${esc(on.code)}</b> with the other phone.` : mode === 'online' && on.status === 'away' ? `Watching. ${esc(nm(S.cur))} to move on the other phone.` : mode === 'online' && on.writing ? 'Saving move…' : mode === 'sound' ? (SL.away ? (SL.net ? 'Watching live. You can play again when they switch back.' : 'Paused while they play both sides.') : SL.net && !SL.mic ? `Waiting for ${esc(nm(S.cur))}'s move. If nothing arrives, ask them to tap Resend.` : `Listening for ${esc(nm(S.cur))}'s move. If they chirped and nothing changed, ask them to tap Resend.`) : `${esc(nm(S.cur))} is thinking…`;
+    msg = mode === 'online' && on.status === 'waiting' ? `Share code <b>${esc(on.code)}</b> with the other phone.` : mode === 'online' && on.status === 'away' ? `Watching. ${esc(nm(S.cur))} to move on the other phone.` : mode === 'online' && on.writing ? 'Saving move…' : mode === 'sound' ? (SL.away ? (SL.net ? 'Watching live. You can play again when they switch back.' : 'Paused while they play both sides.') : SL.net && !SL.mic ? `Waiting for ${esc(nm(S.cur))}'s move.` : `Listening for ${esc(nm(S.cur))}'s move.`) : `${esc(nm(S.cur))} is thinking…`;
   } else if (!sel) {
     if (S.phase === 'setup') msg = 'Pick a starting dome plate.';
     else if (S.pending) msg = 'Pick one drawn plate to keep.';
@@ -1130,10 +1123,10 @@ function menu() {
   const v = sheet(`<h2>Menu</h2><div class="row" style="flex-direction:column">
     ${mode === 'online' ? `<div class="mute">Game code <b>${esc(on.code)}</b> · you are ${esc(nm(seatMe()))}</div>` : ''}
     <button class="btn" data-o="rules">How to play</button><button class="btn" data-o="log">Game log</button>
-    <button class="btn" data-o="sound">Turn alert sound: ${soundOn ? 'on' : 'off'}</button>
+    <button class="btn" data-o="sound">Alert sound: ${soundOn ? 'on' : 'off'}</button>
     ${(mode !== 'online' && hist.length) || canUndoOnline() ? '<button class="btn" data-o="undo">⟲ Undo last move</button>' : ''}
     ${mode === 'online' && S.phase !== 'over' && on.status !== 'away' ? '<button class="btn" data-o="one">Switch to one phone</button>' : ''}
-    ${mode === 'sound' ? `<div class="mute">Game ${esc(SL.gid.toUpperCase())} · you are ${esc(nm(SL.seat))}</div><button class="btn" data-o="resend">Resend my moves</button><button class="btn" data-o="solo">${SL.solo ? 'Switch back to two phones' : 'Switch to one phone (play both sides here)'}</button><button class="btn" data-o="lnet">${SL.net ? 'Stop using the internet' : 'Use the internet'}</button>${typeof ggwave_factory === 'function' ? `<button class="btn" data-o="lsnd">${SL.mic ? 'Stop using sound' : 'Use sound'}</button><button class="btn" data-o="kind">${Snd.ultra ? 'Switch to audible chirps' : 'Switch to ultrasonic chirps (near-silent)'}</button>` : ''}` : ''}
+    ${mode === 'sound' ? `<button class="btn" data-o="solo">${SL.solo ? 'Back to two phones' : 'Play both sides here'}</button>${typeof ggwave_factory === 'function' ? `<button class="btn" data-o="kind">Chirps: ${Snd.ultra ? 'ultrasonic' : 'audible'}</button>` : ''}` : ''}
     ${mode !== 'online' && mode !== 'sound' && S.phase !== 'over' ? `<button class="btn" data-o="two">${link ? 'Switch back to two phones (' + esc(link.code) + ')' : 'Switch to two phones'}</button>` : ''}
     <button class="btn" data-o="again">${mode === 'online' ? 'Restart this game for both' : mode === 'sound' ? 'New game (you host)' : 'New game'}</button>
     <button class="btn" data-o="home">Leave to home</button><button class="btn pri" data-o="close">Back to game</button></div>`);
@@ -1152,7 +1145,7 @@ function rules() {
   <li><b>Chip:</b> when a small factory is completely empty its bonus chip is revealed. Each player takes exactly 2 chips per round.</li></ul>
   <h3>Placing tiles</h3><p>All taken tiles go into one pattern line (line N holds N tiles, one colour per line). Extra tiles, or tiles you don't want, break: −1, −2, −3, −4 for the 1st to 4th broken tile; more are lost.</p>
   <h3>Round end</h3><p>Top to bottom, each full line sends one tile to a matching empty space in the same dome row; the rest are discarded. A tile alone scores 1; otherwise it scores the length of its connected row plus its connected column. If no matching space exists yet the tiles wait; once all three plates of that row are down with no room, they break. Then bonus chips finish incomplete lines: 2 chips of the line's colour, or any 3 chips, stand in for one missing tile. Placement here is automatic and picks the best-scoring space.</p>
-  <h3>Two phones: internet or sound</h3><p>Both phones build the same shuffled game from a 5-character game code, then each move is sent as a short message with its move number and a checksum, over the internet, as a chirp, or both. A missed or garbled move is never applied: the waiting phone says so, and the other phone taps Resend. From the menu you can switch links mid-game, or play both sides on one phone; the other phone watches live over the internet and catches up when you switch back. Chirps can be audible or ultrasonic (nearly silent, 15–20 kHz, best with the phones 10–30 cm apart). Each phone hears both kinds, so you can switch at any time.</p>
+  <h3>Two phones: internet or sound</h3><p>Both phones build the same shuffled game from a 5-character game code, then each move is sent as a short message with its move number and a checksum, over the internet, as a chirp, or both. A missed or garbled move is never applied: the waiting phone says so, and the other phone taps Resend. From the menu you can switch links mid-game, or play both sides on one phone; the other phone watches live over the internet and catches up when you switch back. Chirps can be audible or ultrasonic; each phone hears both.</p>
   <h3>Game end</h3><p>After round 5, the scoring tablets shown under the plates add their points. Scores never drop below 0.</p></div>
   <div class="row"><button class="btn pri" data-o="x">Got it</button></div>`);
   v.onclick = e => { if (e.target.closest('[data-o]')) closeSheet(); };
@@ -1311,7 +1304,7 @@ function renderMyGames() {
   }
   try { const d = JSON.parse(ls.get('cupola.slgame') || 'null'); if (d && d.gid) { const keep = JSON.stringify(SL); let st; try { st = slReplay(d); } finally { Object.assign(SL, JSON.parse(keep)); } if (st.phase !== 'over') { const seat = d.seat, opp = (d.names && d.names[1 - seat]) || 'the other phone'; items.push({ attr: 'data-lssound="1"', del: 'data-lsdel="cupola.slgame"', title: `vs ${opp} (${[d.net ? 'online' : '', d.mic ? 'by sound' : ''].filter(Boolean).join(', ') || 'two phones'})`, sub: `${st.phase === 'setup' ? 'Setup' : 'Round ' + st.round + '/5'} · ${st.players[seat].score}–${st.players[1 - seat].score} · code ${String(d.gid).toUpperCase()}`, turn: d.solo ? 'On this phone' : d.away ? 'Watch' : st.cur === seat ? 'Your move' : `${opp}'s move`, mine: d.solo || (!d.away && st.cur === seat), t: d.t || 2 }); } } } catch (e) {}
   items.sort((a, b) => (b.mine - a.mine) || b.t - a.t);
-  $('#mygamesPanel .note').textContent = on.uid ? 'Saved to your account after every move. Open this page on any phone signed in to your account to continue.' : 'Saved on this phone after every move.';
+  $('#mygamesPanel .note').textContent = on.uid ? 'Saved to your account after every move. Open this page on any phone signed in to your account to continue.' : '';
   $('#mygamesPanel').classList.toggle('hidden', !items.length);
   box.innerHTML = items.map(it => `<div class="grow"><button class="btn open" ${it.attr}><b>${esc(it.title)}</b><span class="turn ${it.mine ? 'mine' : ''}">${esc(it.turn)}</span><small>${esc(it.sub)}</small></button><button class="btn del" ${it.del} aria-label="Delete ${esc(it.title)}">×</button></div>`).join('');
 }
@@ -2014,16 +2007,12 @@ function renderSound() {
   const sst = Snd.sending ? 'send' : Snd.listening ? 'listen' : 'off';
   $('#sChip').className = 'schip ' + sst;
   $('#sChipText').textContent = (Snd.sending ? 'Chirping…' : Snd.listening ? 'Listening' : SL.mic ? 'Sound paused' : 'Sound off') + (SL.mic && Snd.ultra ? ' · ultrasonic' : '');
-  $('#sKind').classList.toggle('hidden', !SL.mic);
-  const uHint = SL.mic && Snd.ultra && Snd.started && !SL.solo && Snd.lastSentAt && (!SL.lastHeardAt || SL.lastHeardAt < Snd.lastSentAt) && Date.now() - Snd.lastSentAt > 20000;
-  $('#sUltraHint').classList.toggle('hidden', !uHint);
   $('#sOn').textContent = Snd.started ? 'Stop sound' : SL.mic ? 'Turn on sound' : 'Use sound';
   $('#sOn').classList.toggle('pri', SL.mic && !Snd.started);
   $('#sNet').textContent = SL.net ? 'Stop internet' : 'Use internet';
   $('#sResend').disabled = Snd.sending || !(SL.net || (SL.mic && Snd.started));
-  $('#sTest').classList.toggle('hidden', !SL.mic);
   $('#sMeterBox').classList.toggle('hidden', !Snd.started);
-  $('#sCodeLine').innerHTML = `Game <b>${esc(SL.gid.toUpperCase())}</b>` + (SL.solo ? ' · playing both sides on this phone' : SL.away ? ` · ${esc(nm(SL.awaySeat))} is playing both sides` : '') + (SL.host && !SL.heardOpp && SL.net ? ' · on the other phone tap Join online and enter this code' : '');
+  $('#sCodeLine').innerHTML = `Game <b>${esc(SL.gid.toUpperCase())}</b>` + (SL.solo ? ' · you play both sides' : SL.away ? ` · ${esc(nm(SL.awaySeat))} plays both sides` : '') + (SL.host && !SL.heardOpp && SL.net ? ' · share this code' : '');
   const ago = SL.lastHeardAt ? Math.round((Date.now() - SL.lastHeardAt) / 1000) + 's ago' : 'nothing yet';
   $('#sDiag').textContent = Snd.diag() + ' · internet ' + (SL.net ? Net.status : 'off') + ' · move ' + SL.moves.length + ' · last heard by sound: ' + (SL.lastHeard ? '“' + SL.lastHeard + '” ' + ago : ago);
   $('#sWarn').textContent = SL.warn; $('#sWarn').classList.toggle('hidden', !SL.warn);
@@ -2033,7 +2022,7 @@ setInterval(() => { if (mode === 'sound') renderSound(); }, 5000);
 $('#sOn').onclick = () => slSetMic(!Snd.started);
 $('#sNet').onclick = () => slSetNet(!SL.net);
 $('#sResend').onclick = slResend;
-const testSpeaker = () => { if (Snd.ultra) toast('Ultrasonic test: you may hear only a faint tick, or nothing'); return Snd.test().catch(e => toast(e.message || String(e))); };
+const testSpeaker = () => Snd.test().catch(e => toast(e.message || String(e)));
 $('#sTest').onclick = testSpeaker;
 $('#slHost').onclick = () => slHost('sound');
 $('#slJoin').onclick = slJoinSound;
@@ -2043,24 +2032,23 @@ $('#nlCode').addEventListener('keydown', e => { if (e.key === 'Enter') slJoinNet
 $('#slTest').onclick = testSpeaker;
 function syncKind() {
   document.querySelectorAll('.seg [data-kind]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.kind === 'ultra') === Snd.ultra)));
-  document.querySelectorAll('.ultraNote').forEach(n => n.classList.toggle('hidden', !Snd.ultra));
-  $('#sProto').value = Snd.opt.proto; $('#sVol').value = Snd.vol; $('#sVolVal').textContent = Snd.vol + '%';
+  $('#sSpeed').value = Snd.opt.proto.split('_').pop(); $('#sVol').value = Snd.vol; $('#sVolVal').textContent = Snd.vol + '%';
 }
 function setUltra(on) {
   if (on === Snd.ultra) return;
   Snd.setUltra(on); syncKind();
-  toast(on ? 'Ultrasonic chirps: nearly silent. Hold the phones close.' : 'Audible chirps');
+  toast(on ? 'Ultrasonic chirps' : 'Audible chirps');
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (b) setUltra(b.dataset.kind === 'ultra'); });
-$('#sProto').onchange = e => { Snd.setProto(e.target.value); syncKind(); };
+$('#sSpeed').onchange = e => { Snd.setProto('GGWAVE_PROTOCOL_' + (Snd.ultra ? 'ULTRASOUND' : 'AUDIBLE') + '_' + e.target.value); syncKind(); };
 syncKind();
 $('#sVol').oninput = e => { Snd.setVol(+e.target.value); $('#sVolVal').textContent = e.target.value + '%'; };
 { const n = ls.get('cupola.slname'); if (n) $('#slName').value = n; }
 if (document.querySelector('link[rel=manifest]')) {
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { $('#offline').textContent = 'Saved for offline play on this phone.'; }).catch(() => { $('#offline').textContent = 'Offline saving is unavailable in this browser.'; });
-  } else $('#offline').textContent = 'Open the https link to save it for offline play.';
-  if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches)) $('#offline').textContent += ' Tip: Share → Add to Home Screen to play offline.';
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches)) $('#offline').textContent = 'Tip: Share → Add to Home Screen to play offline.';
 }
 if (typeof ggwave_factory !== 'function') { $('#slSoundUi').classList.add('hidden'); }
 if (window.claude && window.claude.use) { $('#netUi').classList.add('hidden'); }
