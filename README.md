@@ -11,7 +11,9 @@ A two-player tile-drafting duel inspired by dome-tiling board games. Draft tiles
 
 During a game, the menu lets you switch between internet and sound (or use both), play both sides on one phone (the other phone watches live over the internet and catches up when you switch back), or move a computer or pass-and-play game onto two phones.
 
-Tips for sound play: turn off Silent mode, turn the volume up and keep the phones 30–100 cm apart. If a move isn't heard, tap **Resend my moves**. Both phones must use the same chirp type (Connection settings).
+Chirps can be **Audible** or **Ultrasonic** (nearly silent, about 15–20 kHz). Pick on the home screen, in the game bar or from the menu, and switch any time. Each phone hears both kinds, so the two phones don't have to match.
+
+Tips for sound play: turn off Silent mode and turn the volume up. Audible chirps work with the phones 30–100 cm apart; ultrasonic needs 10–30 cm, speaker pointed at the other phone's bottom edge, and won't pass through Bluetooth speakers or headphones. If a move isn't heard, tap **Resend my moves**, or switch to Audible.
 
 For offline play, open the link once with internet, then on iPhone use Share → Add to Home Screen.
 
