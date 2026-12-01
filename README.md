@@ -13,6 +13,8 @@ During a game, the menu lets you switch between internet and sound (or use both)
 
 Chirps can be **Audible** or **Ultrasonic** (nearly silent). Switch any time from the home screen, the menu or Settings; each phone hears both kinds.
 
+**Turn alerts:** tap *Turn alerts when closed* and subscribe in the free [ntfy](https://ntfy.sh) app. In internet games, the other phone then sends you a notification whenever it's your turn, even with Cupola closed.
+
 Tips for sound play: turn off Silent mode and turn the volume up. If a move isn't heard, tap **Resend**.
 
 For offline play, open the link once with internet, then on iPhone use Share → Add to Home Screen.
