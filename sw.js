@@ -1,5 +1,5 @@
 // Cupola service worker: cache the game so it works offline.
-const CACHE = 'cupola-v7';
+const CACHE = 'cupola-v8';
 const LIB = 'https://cdn.jsdelivr.net/npm/ggwave@0.4.0/ggwave.js';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', LIB];
 self.addEventListener('install', e => {
