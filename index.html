@@ -242,7 +242,7 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
     </div>
     <div class="panel hidden" id="mygamesPanel" style="margin-bottom:12px"><h2 style="font-size:26px;margin-bottom:8px">Your games</h2><div id="mygames" class="lobby" style="margin-top:0"></div><p class="note">Saved to your account after every move. Open this page on any phone signed in to your account to continue.</p></div>
     <div class="cards">
-      <div class="panel card">
+      <div class="panel card" id="claudeCard">
         <h2>Two phones</h2>
         <div class="mute" id="onlineState">Connecting to the shared game table…</div>
         <div id="onlineUi" class="hidden">
@@ -265,13 +265,21 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
         <div class="row"><button class="btn" id="rulesBtn">How to play</button></div>
       </div>
       <div class="panel card" id="soundCard">
-        <h2>Two phones by sound</h2>
-        <div class="mute" id="slState">No internet, Wi-Fi or Bluetooth: each move travels as a short chirp from one phone's speaker to the other's microphone.</div>
+        <h2>Two phones</h2>
+        <div class="mute" id="slState">Play over the internet with a game code, or with no internet at all: moves can travel as short chirps between the phones. Switch between them, or onto one phone, during a game.</div>
         <label class="sect" for="slName" style="display:block;margin-top:10px">Your name</label>
         <input id="slName" maxlength="10" placeholder="Your name" autocomplete="nickname">
-        <div class="row"><button class="btn pri" id="slHost">Host a game</button><button class="btn" id="slJoin">Join a game</button></div>
-        <div class="row"><button class="btn" id="slTest">Test speaker</button></div>
-        <p class="note">One phone hosts (it uses the scoring tablets chosen above), the other joins. Turn off Silent mode, turn the volume up and keep the phones 30–100 cm apart. If a move isn't heard, tap Resend. <span id="offline"></span></p>
+        <div id="netUi">
+          <div class="sect" style="margin-top:12px">Over the internet</div>
+          <div class="row"><button class="btn pri" id="nlHost">Host online</button></div>
+          <div class="row"><input id="nlCode" maxlength="5" placeholder="Game code" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase"><button class="btn" id="nlJoin">Join online</button></div>
+        </div>
+        <div id="slSoundUi">
+          <div class="sect" style="margin-top:12px">By sound, no internet</div>
+          <div class="row"><button class="btn" id="slHost">Host by sound</button><button class="btn" id="slJoin">Join by sound</button></div>
+          <div class="row"><button class="btn" id="slTest">Test speaker</button></div>
+        </div>
+        <p class="note">The host's scoring tablets (chosen above) are used. For sound: turn off Silent mode, volume up, phones 30–100 cm apart. Internet games pass only the moves through ntfy.sh, a free public relay. <span id="offline"></span></p>
       </div>
     </div>
   </section>
@@ -285,11 +293,12 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
     </div>
     <div class="status" id="status"></div>
     <div class="panel sbar hidden" id="soundBar">
-      <div class="srow"><span class="schip off" id="sChip"><i></i><span id="sChipText">Sound off</span></span><div class="smeter" aria-hidden="true"><i id="sMeter"></i></div></div>
+      <div class="srow"><span class="schip off" id="nChip"><i></i><span id="nChipText">Internet off</span></span><span class="schip off" id="sChip"><i></i><span id="sChipText">Sound off</span></span><div class="smeter" id="sMeterBox" aria-hidden="true"><i id="sMeter"></i></div></div>
+      <div class="diag" id="sCodeLine" style="font-size:14px;color:var(--ink)"></div>
       <div class="swarn hidden" id="sWarn" role="status"></div>
-      <div class="srow"><button class="btn pri" id="sOn">Turn on sound</button><button class="btn" id="sResend">Resend my move</button><button class="btn" id="sTest">Test speaker</button></div>
+      <div class="srow"><button class="btn" id="sNet">Use internet</button><button class="btn" id="sOn">Use sound</button><button class="btn" id="sResend">Resend my moves</button><button class="btn" id="sTest">Test speaker</button></div>
       <div class="diag" id="sDiag"></div>
-      <details class="sset"><summary>Sound settings and log</summary>
+      <details class="sset"><summary>Connection settings and log</summary>
         <label for="sProto">Chirp type</label><select id="sProto"><option value="GGWAVE_PROTOCOL_AUDIBLE_FAST">Audible, fast (about 1.5 s)</option><option value="GGWAVE_PROTOCOL_AUDIBLE_FASTEST">Audible, fastest (about 1 s)</option><option value="GGWAVE_PROTOCOL_AUDIBLE_NORMAL">Audible, most reliable (slower)</option></select>
         <label for="sVol">Chirp volume <span id="sVolVal"></span></label><input type="range" id="sVol" min="10" max="100" step="5">
         <p class="note">Both phones must use the same chirp type.</p>
@@ -745,8 +754,8 @@ function notifyTurn() {
   } catch (e) {}
 }
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
-const seatMe = () => mode === 'online' ? on.seats.indexOf(devId) : mode === 'sound' ? SL.seat : mode === 'bot' ? 0 : (S ? S.cur : 0);
-const myTurn = () => S && S.phase !== 'over' && S.cur === seatMe() && !(mode === 'online' && (on.status === 'waiting' || on.status === 'away' || on.writing)) && !(mode === 'bot' && S.cur === 1);
+const seatMe = () => mode === 'online' ? on.seats.indexOf(devId) : mode === 'sound' ? (SL.solo ? (S ? S.cur : 0) : SL.seat) : mode === 'bot' ? 0 : (S ? S.cur : 0);
+const myTurn = () => S && S.phase !== 'over' && S.cur === seatMe() && !(mode === 'online' && (on.status === 'waiting' || on.status === 'away' || on.writing)) && !(mode === 'bot' && S.cur === 1) && !(mode === 'sound' && SL.away);
 const nm = i => names[i] || `Player ${i + 1}`;
 
 // ---------- drawing helpers ----------
@@ -786,8 +795,9 @@ function renderStatus(me) {
   else if (S.phase === 'over') t = S.final.winner < 0 ? 'Draw game.' : `${esc(nm(S.final.winner))} wins.`;
   else {
     const l = S.last && S.last.desc ? `${esc(nm(S.last.p))} ${esc(S.last.desc)}. ` : '';
-    if (mode === 'sound' && S.cur !== me) t = l + `Waiting for ${esc(nm(S.cur))}'s chirp…`; else
-    t = l + (S.cur === me || mode === 'pass' ? `<b>${mode === 'pass' ? esc(nm(S.cur)) + ', your' : 'Your'} move.</b>` : `Waiting for ${esc(nm(S.cur))}…`);
+    const both = mode === 'pass' || (mode === 'sound' && SL.solo);
+    if (mode === 'sound' && SL.away) t = l + `<b>Watching:</b> ${esc(nm(SL.awaySeat))} is playing both sides on their phone.`; else if (mode === 'sound' && S.cur !== me) t = l + `Waiting for ${esc(nm(S.cur))}'s move…`; else
+    t = l + (S.cur === me || both ? `<b>${both ? esc(nm(S.cur)) + ', your' : 'Your'} move.</b>` : `Waiting for ${esc(nm(S.cur))}…`);
   }
   const rd = S.phase === 'setup' ? 'Setup' : S.phase === 'over' ? 'Final' : `Round ${S.round}/5`;
   $('#status').innerHTML = `<span class="rd">${rd} · </span>` + t;
@@ -881,7 +891,7 @@ function renderBar(me) {
   if (S.phase === 'over') { msg = 'Game over.'; acts = `<button class="btn pri" data-act="final">Results</button>`; }
   else if (!myTurn()) {
     if (canUndoOnline()) acts = `<button class="btn" data-act="undo">⟲ Undo</button>`;
-    msg = mode === 'online' && on.status === 'waiting' ? `Share code <b>${esc(on.code)}</b> with the other phone.` : mode === 'online' && on.status === 'away' ? `Watching. ${esc(nm(S.cur))} to move on the other phone.` : mode === 'online' && on.writing ? 'Saving move…' : mode === 'sound' ? `Listening for ${esc(nm(S.cur))}'s move. If they chirped and nothing changed, ask them to tap Resend.` : `${esc(nm(S.cur))} is thinking…`;
+    msg = mode === 'online' && on.status === 'waiting' ? `Share code <b>${esc(on.code)}</b> with the other phone.` : mode === 'online' && on.status === 'away' ? `Watching. ${esc(nm(S.cur))} to move on the other phone.` : mode === 'online' && on.writing ? 'Saving move…' : mode === 'sound' ? (SL.away ? (SL.net ? 'Watching live. You can play again when they switch back.' : 'Paused while they play both sides.') : SL.net && !SL.mic ? `Waiting for ${esc(nm(S.cur))}'s move. If nothing arrives, ask them to tap Resend.` : `Listening for ${esc(nm(S.cur))}'s move. If they chirped and nothing changed, ask them to tap Resend.`) : `${esc(nm(S.cur))} is thinking…`;
   } else if (!sel) {
     if (S.phase === 'setup') msg = 'Pick a starting dome plate.';
     else if (S.pending) msg = 'Pick one drawn plate to keep.';
@@ -918,7 +928,8 @@ async function commit(a) {
   try { ns = E.apply(S, a, seatMe()); } catch (e) { toast(e.message); return; }
   if (mode === 'online') return pushOnline(ns);
   if (mode === 'sound') return slCommit(ns, a);
-  hist.push(S); if (hist.length > 80) hist.shift();
+  hist.push(S); histLL.push(ll ? ll.moves.length : 0); if (hist.length > 80) { hist.shift(); histLL.shift(); }
+  if (ll) ll.moves.push(encodeMove(a, ns));
   setState(ns); saveLocal(); maybeBot();
 }
 function doTiles(line) {
@@ -934,12 +945,12 @@ function maybeBot() {
   if (mode !== 'bot' || !S || S.phase === 'over' || S.cur !== 1) return;
   botTimer = setTimeout(() => {
     if (mode !== 'bot' || S.cur !== 1) return;
-    try { setState(E.apply(S, E.botAction(S))); } catch (e) { console.error(e); return; }
+    try { const a = E.botAction(S), ns = E.apply(S, a); if (ll) ll.moves.push(encodeMove(a, ns)); setState(ns); } catch (e) { console.error(e); return; }
     if (S.cur === 0 && S.phase !== 'over') notifyTurn();
     saveLocal(); maybeBot();
   }, S.pending ? 450 : 750);
 }
-function saveLocal() { if (mode === 'bot' || mode === 'pass') { ls.set('cupola.local', JSON.stringify({ mode, S, names, link, id: localId })); if (link) pushLink(); else cloudSaveLocal(); } }
+function saveLocal() { if (mode === 'bot' || mode === 'pass') { ls.set('cupola.local', JSON.stringify({ mode, S, names, link, id: localId, ll })); if (link) pushLink(); else cloudSaveLocal(); } }
 let linkBusy = false, linkNext = null;
 async function pushLink() {
   if (!link || !on.db || !S) return;
@@ -1117,12 +1128,12 @@ function menu() {
     <button class="btn" data-o="sound">Turn alert sound: ${soundOn ? 'on' : 'off'}</button>
     ${(mode !== 'online' && hist.length) || canUndoOnline() ? '<button class="btn" data-o="undo">⟲ Undo last move</button>' : ''}
     ${mode === 'online' && S.phase !== 'over' && on.status !== 'away' ? '<button class="btn" data-o="one">Switch to one phone</button>' : ''}
-    ${mode === 'sound' ? `<div class="mute">Sound game ${esc(SL.gid)} · you are ${esc(nm(SL.seat))}</div><button class="btn" data-o="resend">Resend my last move</button>` : ''}
+    ${mode === 'sound' ? `<div class="mute">Game ${esc(SL.gid.toUpperCase())} · you are ${esc(nm(SL.seat))}</div><button class="btn" data-o="resend">Resend my moves</button><button class="btn" data-o="solo">${SL.solo ? 'Switch back to two phones' : 'Switch to one phone (play both sides here)'}</button><button class="btn" data-o="lnet">${SL.net ? 'Stop using the internet' : 'Use the internet'}</button>${typeof ggwave_factory === 'function' ? `<button class="btn" data-o="lsnd">${SL.mic ? 'Stop using sound' : 'Use sound'}</button>` : ''}` : ''}
     ${mode !== 'online' && mode !== 'sound' && S.phase !== 'over' ? `<button class="btn" data-o="two">${link ? 'Switch back to two phones (' + esc(link.code) + ')' : 'Switch to two phones'}</button>` : ''}
-    <button class="btn" data-o="again">${mode === 'online' ? 'Restart this game for both' : mode === 'sound' ? 'New game (host by sound)' : 'New game'}</button>
+    <button class="btn" data-o="again">${mode === 'online' ? 'Restart this game for both' : mode === 'sound' ? 'New game (you host)' : 'New game'}</button>
     <button class="btn" data-o="home">Leave to home</button><button class="btn pri" data-o="close">Back to game</button></div>`);
   v.onclick = e => { const o = e.target.closest('[data-o]'); if (!o) return; const k = o.dataset.o; closeSheet();
-    if (k === 'rules') rules(); if (k === 'log') logSheet(); if (k === 'undo') undo(); if (k === 'again') rematch(); if (k === 'home') goHome(); if (k === 'sound') { soundOn = !soundOn; ls.set('cupola.sound', soundOn ? 'on' : 'off'); toast(soundOn ? 'Turn alert sound on' : 'Turn alert sound off'); if (soundOn) notifyTurn(); } if (k === 'one') toOnePhone(); if (k === 'two') toTwoPhones(); if (k === 'resend') slResend(); };
+    if (k === 'rules') rules(); if (k === 'log') logSheet(); if (k === 'undo') undo(); if (k === 'again') rematch(); if (k === 'home') goHome(); if (k === 'sound') { soundOn = !soundOn; ls.set('cupola.sound', soundOn ? 'on' : 'off'); toast(soundOn ? 'Turn alert sound on' : 'Turn alert sound off'); if (soundOn) notifyTurn(); } if (k === 'one') toOnePhone(); if (k === 'two') { if (on.db) toTwoPhones(); else slUpgradeSheet(); } if (k === 'resend') slResend(); if (k === 'solo') slSolo(!SL.solo); if (k === 'lnet') slSetNet(!SL.net); if (k === 'lsnd') slSetMic(!SL.mic); };
 }
 function logSheet() { const v = sheet(`<h2>Game log</h2>${S.log.slice().reverse().map(l => `<div class="ev">${esc(l.replace(/P(\d)/g, (m, d) => nm(+d - 1)))}</div>`).join('')}<div class="row"><button class="btn pri" data-o="x">Close</button></div>`); v.onclick = e => { if (e.target.closest('[data-o]')) closeSheet(); }; }
 function rules() {
@@ -1136,7 +1147,7 @@ function rules() {
   <li><b>Chip:</b> when a small factory is completely empty its bonus chip is revealed. Each player takes exactly 2 chips per round.</li></ul>
   <h3>Placing tiles</h3><p>All taken tiles go into one pattern line (line N holds N tiles, one colour per line). Extra tiles, or tiles you don't want, break: −1, −2, −3, −4 for the 1st to 4th broken tile; more are lost.</p>
   <h3>Round end</h3><p>Top to bottom, each full line sends one tile to a matching empty space in the same dome row; the rest are discarded. A tile alone scores 1; otherwise it scores the length of its connected row plus its connected column. If no matching space exists yet the tiles wait; once all three plates of that row are down with no room, they break. Then bonus chips finish incomplete lines: 2 chips of the line's colour, or any 3 chips, stand in for one missing tile. Placement here is automatic and picks the best-scoring space.</p>
-  <h3>Playing by sound</h3><p>Both phones build the same shuffled game from a short game id, then each move is sent as a 13-character chirp with its move number and a checksum. A missed or garbled chirp is never applied: the waiting phone says so, and the other phone taps Resend.</p>
+  <h3>Two phones: internet or sound</h3><p>Both phones build the same shuffled game from a 5-character game code, then each move is sent as a short message with its move number and a checksum, over the internet, as a chirp, or both. A missed or garbled move is never applied: the waiting phone says so, and the other phone taps Resend. From the menu you can switch links mid-game, or play both sides on one phone; the other phone watches live over the internet and catches up when you switch back.</p>
   <h3>Game end</h3><p>After round 5, the scoring tablets shown under the plates add their points. Scores never drop below 0.</p></div>
   <div class="row"><button class="btn pri" data-o="x">Got it</button></div>`);
   v.onclick = e => { if (e.target.closest('[data-o]')) closeSheet(); };
@@ -1145,7 +1156,7 @@ function undo() {
   if (mode === 'online') return undoOnline();
   if (!hist.length) return;
   clearTimeout(botTimer);
-  S = hist.pop(); ui.sel = null; seenSummary = S.summary ? `${S.summary.round}:${S.phase}` : null; render(); saveLocal();
+  S = hist.pop(); { const n = histLL.pop(); if (ll && n !== undefined) ll.moves.length = n; } ui.sel = null; seenSummary = S.summary ? `${S.summary.round}:${S.phase}` : null; render(); saveLocal();
 }
 
 // ---------- events ----------
@@ -1227,9 +1238,10 @@ $('#rulesBtn').onclick = rules;
 
 // ---------- local modes ----------
 function startLocal(m) {
-  mode = m; hist = []; on.code = null; link = null; localId = newLocalId();
+  mode = m; hist = []; histLL = []; on.code = null; link = null; localId = newLocalId();
+  ll = { gid: newGid(), tab: TAB_OF[$('#tabSel').value] || 's', moves: [] };
   names = m === 'bot' ? [($('#myName').value.trim() || 'You'), 'Computer'] : ['Player 1', 'Player 2'];
-  seenSummary = null; showGame(); setState(E.newGame({ tablets: $('#tabSel').value }), true); saveLocal(); maybeBot();
+  seenSummary = null; showGame(); setState(slBaseFor(ll.gid, ll.tab), true); saveLocal(); maybeBot();
 }
 function showGame() { $('#home').classList.add('hidden'); $('#game').classList.remove('hidden'); window.scrollTo(0, 0); }
 function goHome() {
@@ -1237,20 +1249,21 @@ function goHome() {
   clearTimeout(botTimer);
   if (on.unsub) { on.unsub(); on.unsub = null; }
   if (on.rr) { try { on.rr.leave(); } catch (e) {} on.rr = null; }
-  if (mode === 'sound') Snd.stop();
+  if (mode === 'sound') { Snd.stop(); Net.close(); }
   mode = null; S = null; ui.sel = null; closeSheet(); renderSound();
   $('#game').classList.add('hidden'); $('#bar').classList.add('hidden'); $('#home').classList.remove('hidden');
   refreshHome();
 }
 function rematch() {
-  if (mode === 'sound') { $('#tabSel').value = TABS[SL.tab]; return slHost(); }
+  if (mode === 'sound') { $('#tabSel').value = TABS[SL.tab]; return slHost(SL.net ? 'net' : 'sound'); }
   const ns = E.newGame({ tablets: S && S.tablets.length === 4 ? 'random4' : (S && S.tablets.join() === 'rows,cols,diag' ? 'starter' : 'random3') });
   if (mode === 'online') return pushOnline(ns, true);
-  hist = []; seenSummary = null; setState(ns, true); saveLocal(); maybeBot();
+  ll = { gid: newGid(), tab: TAB_OF[S && S.tablets.length === 4 ? 'random4' : (S && S.tablets.join() === 'rows,cols,diag' ? 'starter' : 'random3')] || 's', moves: [] };
+  hist = []; histLL = []; seenSummary = null; setState(slBaseFor(ll.gid, ll.tab), true); saveLocal(); maybeBot();
 }
 $('#botBtn').onclick = () => startLocal('bot');
 $('#passBtn').onclick = () => startLocal('pass');
-function openLocal(d, id) { mode = d.mode; names = d.names; link = d.link || null; localId = id || d.id || newLocalId(); hist = []; seenSummary = null; on.code = null; showGame(); setState(typeof d.state === 'string' ? JSON.parse(d.state) : d.S, true); maybeBot(); }
+function openLocal(d, id) { mode = d.mode; names = d.names; link = d.link || null; ll = d.ll || null; histLL = []; localId = id || d.id || newLocalId(); hist = []; seenSummary = null; on.code = null; showGame(); setState(typeof d.state === 'string' ? JSON.parse(d.state) : d.S, true); maybeBot(); }
 $('#contBtn').onclick = () => { const d = JSON.parse(ls.get('cupola.local') || 'null'); if (!d) return; openLocal(d); };
 function refreshHome() {
   $('#contBtn').classList.add('hidden');
@@ -1291,7 +1304,7 @@ function renderMyGames() {
   if (!on.uid) {
     try { const d = JSON.parse(ls.get('cupola.local') || 'null'); if (d && d.S && d.S.phase !== 'over' && !d.link) { const st = d.S, bot = d.mode === 'bot'; items.push({ attr: 'data-lslocal="1"', del: 'data-lsdel="cupola.local"', title: bot ? 'vs Computer' : 'Pass and play', sub: `${st.phase === 'setup' ? 'Setup' : 'Round ' + st.round + '/5'} · ${st.players[0].score}–${st.players[1].score}`, turn: bot ? (st.cur === 0 ? 'Your move' : 'Computer') : `${(d.names && d.names[st.cur]) || 'Player ' + (st.cur + 1)}'s move`, mine: bot && st.cur === 0, t: 1 }); } } catch (e) {}
   }
-  try { const d = JSON.parse(ls.get('cupola.slgame') || 'null'); if (d && d.gid) { const keep = JSON.stringify(SL); let st; try { st = slReplay(d); } finally { Object.assign(SL, JSON.parse(keep)); } if (st.phase !== 'over') { const seat = d.seat, opp = (d.names && d.names[1 - seat]) || 'the other phone'; items.push({ attr: 'data-lssound="1"', del: 'data-lsdel="cupola.slgame"', title: `vs ${opp} (by sound)`, sub: `${st.phase === 'setup' ? 'Setup' : 'Round ' + st.round + '/5'} · ${st.players[seat].score}–${st.players[1 - seat].score} · on this phone`, turn: st.cur === seat ? 'Your move' : `${opp}'s move`, mine: st.cur === seat, t: d.t || 2 }); } } } catch (e) {}
+  try { const d = JSON.parse(ls.get('cupola.slgame') || 'null'); if (d && d.gid) { const keep = JSON.stringify(SL); let st; try { st = slReplay(d); } finally { Object.assign(SL, JSON.parse(keep)); } if (st.phase !== 'over') { const seat = d.seat, opp = (d.names && d.names[1 - seat]) || 'the other phone'; items.push({ attr: 'data-lssound="1"', del: 'data-lsdel="cupola.slgame"', title: `vs ${opp} (${[d.net ? 'online' : '', d.mic ? 'by sound' : ''].filter(Boolean).join(', ') || 'two phones'})`, sub: `${st.phase === 'setup' ? 'Setup' : 'Round ' + st.round + '/5'} · ${st.players[seat].score}–${st.players[1 - seat].score} · code ${String(d.gid).toUpperCase()}`, turn: d.solo ? 'On this phone' : d.away ? 'Watch' : st.cur === seat ? 'Your move' : `${opp}'s move`, mine: d.solo || (!d.away && st.cur === seat), t: d.t || 2 }); } } } catch (e) {}
   items.sort((a, b) => (b.mine - a.mine) || b.t - a.t);
   $('#mygamesPanel .note').textContent = on.uid ? 'Saved to your account after every move. Open this page on any phone signed in to your account to continue.' : 'Saved on this phone after every move.';
   $('#mygamesPanel').classList.toggle('hidden', !items.length);
@@ -1687,16 +1700,65 @@ const Snd = (() => {
   };
 })();
 
-// ---------- sound link: game protocol ----------
+// ---------- internet link: ntfy.sh relay (standalone version) ----------
+const Net = (() => {
+  let es = null, topic = null, gidCur = null, status = 'off', onText = () => {}, onChange = () => {};
+  const seen = new Set(), mine = new Set(), logList = [];
+  const h4 = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return h.toString(36).slice(-4); };
+  const topicOf = g => 'cupola-duel-' + g + '-' + h4('cupola' + g);
+  function log(kind, text) { logList.unshift({ t: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }), kind, text: 'Internet: ' + text }); logList.length = Math.min(logList.length, 30); }
+  function set(st) { if (status !== st) { status = st; onChange(); } }
+  function connect(g) {
+    if (gidCur === g && es) return;
+    close(); gidCur = g; topic = topicOf(g); set('connecting');
+    try { es = new EventSource('https://ntfy.sh/' + topic + '/sse?since=all'); } catch (e) { set('error'); return; }
+    es.addEventListener('open', () => set('live'));
+    es.onopen = () => set('live');
+    es.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.event && m.event !== 'message') { set('live'); return; }
+      if (!m.message || seen.has(m.id)) return;
+      seen.add(m.id); set('live');
+      String(m.message).split('\n').map(s => s.trim()).filter(Boolean).forEach(t => { if (mine.has(t)) return; log('in', t); onText(t, 'net'); });
+    };
+    es.onerror = () => set(navigator.onLine === false ? 'offline' : 'reconnecting');
+  }
+  function close() { if (es) { try { es.close(); } catch (e) {} } es = null; gidCur = null; topic = null; set('off'); }
+  async function send(texts) {
+    if (!topic || !texts.length) return false;
+    texts.forEach(t => mine.add(t));
+    const bodies = []; let cur = '';
+    for (const t of texts) { if (cur && (cur.length + 1 + t.length) > 3500) { bodies.push(cur); cur = t; } else cur = cur ? cur + '\n' + t : t; }
+    if (cur) bodies.push(cur);
+    let ok = true;
+    for (const b of bodies) {
+      let done = false;
+      for (let tries = 0; tries < 2 && !done; tries++) {
+        try { const r = await fetch('https://ntfy.sh/' + topic, { method: 'POST', body: b }); done = r.ok; if (!r.ok) log('err', 'send refused (' + r.status + ')'); }
+        catch (e) { log('err', 'send failed, no connection?'); }
+        if (!done && tries === 0) await new Promise(r => setTimeout(r, 1200));
+      }
+      if (done) log('out', b.replace(/\n/g, ' · ')); else ok = false;
+    }
+    onChange();
+    return ok;
+  }
+  return { connect, close, send, log: logList, get status() { return status; }, get gid() { return gidCur; }, set onText(f) { onText = f; }, set onChange(f) { onChange = f; } };
+})();
+
+// ---------- two-phone link: one protocol for sound and internet ----------
 // Both phones build the same game from the game id, then replay the same moves.
-// M<gid:3><move#:2><move:1-7><check:1>  N<gid><tablets><name>  J<gid><name>
-const SL = { gid: null, seat: 0, tab: 's', names: ['', ''], moves: [], by: [], hashes: [], heardOpp: false, buffer: {}, warn: '', lastHeard: '', lastHeardAt: 0 };
-let slJoining = false;
+// N<gid><tab><hostSeat><name>  J<gid><name>  M<gid><move#:2><move><check:1>
+// X<gid><seat>: that phone is playing both sides   Y<gid><seat>: back to two phones
+const SL = { gid: null, seat: 0, tab: 's', names: ['', ''], moves: [], by: [], hashes: [], mine: '', host: false, heardOpp: false, sentJ: false, buffer: {}, warn: '', lastHeard: '', lastHeardAt: 0, net: false, mic: false, solo: false, soloStart: 0, away: false, awaySeat: 0, netFail: false };
+let slJoining = null, slJoinGid = null, ll = null, histLL = [];
 const TABS = { s: 'starter', 3: 'random3', 4: 'random4' }, TAB_OF = { starter: 's', random3: '3', random4: '4' };
-const RE_N = /^N([0-9a-z]{3})([s34])([A-Za-z0-9 ]{0,10})$/, RE_J = /^J([0-9a-z]{3})([A-Za-z0-9 ]{0,10})$/, RE_M = /^M([0-9a-z]{3})([0-9a-z]{2})([a-z0-9]{1,8})([0-9a-z])$/;
+const RE_N = /^N([0-9a-z]{5})([s34])([01])([A-Za-z0-9 ]{0,10})$/, RE_J = /^J([0-9a-z]{5})([A-Za-z0-9 ]{0,10})$/, RE_M = /^M([0-9a-z]{5})([0-9a-z]{2})([a-z0-9]{1,8})([0-9a-z])$/, RE_XY = /^([XY])([0-9a-z]{5})([01])$/;
 const cleanName = s => String(s || '').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 10);
+const newGid = () => Array.from({ length: 5 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 36)]).join('');
 function stateHash(st) { const str = JSON.stringify(st); let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619) >>> 0; return (h % 36).toString(36); }
-function slBase() { return E.newGame({ seed: parseInt(SL.gid, 36) * 7919 + 12345, tablets: TABS[SL.tab] }); }
+const slBaseFor = (gid, tab) => E.newGame({ seed: parseInt(gid, 36) * 7919 + 12345, tablets: TABS[tab] || 'starter' });
+const slBase = () => slBaseFor(SL.gid, SL.tab);
 function encodeMove(a, ns) {
   switch (a.t) {
     case 'plate': return 'p' + a.i + a.slot + a.rot;
@@ -1719,35 +1781,51 @@ function decodeMove(code) {
   throw new Error('Unknown move code');
 }
 const msgM = n => 'M' + SL.gid + n.toString(36).padStart(2, '0') + SL.moves[n - 1] + SL.hashes[n - 1];
-const msgN = () => 'N' + SL.gid + SL.tab + cleanName(SL.names[0]);
-const msgJ = () => 'J' + SL.gid + cleanName(SL.names[1]);
-function slSave() { ls.set('cupola.slgame', JSON.stringify({ gid: SL.gid, seat: SL.seat, tab: SL.tab, names: SL.names, moves: SL.moves, heardOpp: SL.heardOpp, t: Date.now() })); }
+const msgN = () => 'N' + SL.gid + SL.tab + SL.seat + cleanName(SL.names[SL.seat]);
+const msgJ = () => 'J' + SL.gid + cleanName(SL.names[SL.seat]);
+const msgX = () => 'X' + SL.gid + SL.seat, msgY = () => 'Y' + SL.gid + SL.seat;
+const oppSeat = () => 1 - SL.seat;
+function slSave() { ls.set('cupola.slgame', JSON.stringify({ gid: SL.gid, seat: SL.seat, tab: SL.tab, names: SL.names, moves: SL.moves, mine: SL.mine, host: SL.host, heardOpp: SL.heardOpp, sentJ: SL.sentJ, net: SL.net, mic: SL.mic, solo: SL.solo, soloStart: SL.soloStart, away: SL.away, awaySeat: SL.awaySeat, t: Date.now() })); }
 function slReplay(d) {
-  Object.assign(SL, { gid: d.gid, seat: d.seat, tab: d.tab, names: d.names, moves: [], by: [], hashes: [], heardOpp: !!d.heardOpp, buffer: {}, warn: '' });
+  Object.assign(SL, { gid: d.gid, seat: d.seat, tab: d.tab, names: d.names, moves: [], by: [], hashes: [], mine: '', host: !!d.host, heardOpp: !!d.heardOpp, sentJ: !!d.sentJ, buffer: {}, warn: '', net: !!d.net, mic: !!d.mic, solo: !!d.solo, soloStart: d.soloStart || 0, away: !!d.away, awaySeat: d.awaySeat || 0, netFail: false });
   let st = slBase();
-  for (const code of d.moves) { const who = st.cur; st = E.apply(st, decodeMove(code)); SL.moves.push(code); SL.by.push(who); SL.hashes.push(stateHash(st)); }
+  d.moves.forEach((code, i) => { const who = st.cur; st = E.apply(st, decodeMove(code)); SL.moves.push(code); SL.by.push(who); SL.hashes.push(stateHash(st)); SL.mine += d.mine && d.mine.length > i ? d.mine[i] : (who === d.seat ? '1' : '0'); });
   return st;
 }
-function slStartGame(gid, seat, tab, myName, oppName) {
-  SL.gid = gid; SL.seat = seat; SL.tab = tab; SL.names = seat === 0 ? [myName || 'Player 1', oppName || 'Player 2'] : [oppName || 'Player 1', myName || 'Player 2'];
-  SL.moves = []; SL.by = []; SL.hashes = []; SL.heardOpp = seat === 1; SL.buffer = {}; SL.warn = '';
-  mode = 'sound'; names = SL.names; hist = []; seenSummary = null; on.code = null; link = null; localId = null;
-  showGame(); setState(slBase(), true); slSave(); renderSound();
+function slEnter(st) {
+  clearTimeout(botTimer);
+  mode = 'sound'; names = SL.names; hist = []; histLL = []; seenSummary = null; on.code = null; link = null; localId = null; ll = null;
+  if (SL.net) Net.connect(SL.gid); else Net.close();
+  showGame(); setState(st, true); slSave(); renderSound();
+}
+function slStartGame(gid, seat, tab, myName, oppName, opts) {
+  Object.assign(SL, { gid, seat, tab, moves: [], by: [], hashes: [], mine: '', host: !!opts.host, heardOpp: !opts.host, sentJ: false, buffer: {}, warn: '', net: !!opts.net, mic: !!opts.mic, solo: false, soloStart: 0, away: false, awaySeat: 0, netFail: false });
+  SL.names = ['', '']; SL.names[seat] = myName || `Player ${seat + 1}`; SL.names[1 - seat] = oppName || `Player ${2 - seat}`;
+  slEnter(slBase());
+}
+// Send over every link that is on. Moves made while playing both sides go out over the internet only.
+function slSend(texts, netOnly) {
+  if (!texts.length) return;
+  if (SL.net) Net.send(texts).then(ok => { SL.netFail = !ok; renderSound(); });
+  if (SL.mic && Snd.started && !netOnly) Snd.send(texts);
 }
 function slCommit(ns, a) {
-  const code = encodeMove(a, ns);
-  SL.moves.push(code); SL.by.push(SL.seat); SL.hashes.push(stateHash(ns)); SL.warn = '';
+  const who = S.cur, code = encodeMove(a, ns);
+  SL.moves.push(code); SL.by.push(who); SL.hashes.push(stateHash(ns)); SL.mine += '1'; SL.warn = '';
   setState(ns); slSave();
-  Snd.send([msgM(SL.moves.length)]);
+  const out = [];
+  if (!SL.host && !SL.sentJ) { out.push(msgJ()); SL.sentJ = true; slSave(); }
+  out.push(msgM(SL.moves.length));
+  slSend(out, SL.solo);
   renderSound();
 }
 function slApplyHeard(n, code, chk) {
   if (n <= SL.moves.length) { if (SL.hashes[n - 1] !== chk) SL.warn = `Move ${n} from the other phone doesn't match this one. Check you're in the same game.`; return; }
   if (n > SL.moves.length + 1) { SL.buffer[n] = [code, chk]; SL.warn = `Missed move ${SL.moves.length + 1}. Ask the other phone to tap Resend.`; return; }
-  let ns;
-  try { ns = E.apply(S, decodeMove(code), 1 - SL.seat); } catch (e) { SL.warn = `Couldn't use move ${n} (garbled?). Ask for Resend.`; return; }
+  let ns; const who = S.cur;
+  try { ns = E.apply(S, decodeMove(code)); } catch (e) { SL.warn = `Couldn't use move ${n} (garbled?). Ask for Resend.`; return; }
   if (stateHash(ns) !== chk) { SL.warn = `Move ${n} arrived garbled. Ask the other phone to tap Resend.`; return; }
-  SL.moves.push(code); SL.by.push(1 - SL.seat); SL.hashes.push(chk); SL.heardOpp = true; SL.warn = '';
+  SL.moves.push(code); SL.by.push(who); SL.hashes.push(chk); SL.mine += '0'; SL.heardOpp = true; SL.warn = '';
   const wasMine = myTurn();
   setState(ns); slSave();
   const nx = SL.buffer[SL.moves.length + 1]; delete SL.buffer[SL.moves.length + 1];
@@ -1755,61 +1833,154 @@ function slApplyHeard(n, code, chk) {
   SL.buffer = {};
   if (!wasMine && myTurn()) notifyTurn();
 }
-function slOnText(text) {
-  SL.lastHeard = text; SL.lastHeardAt = Date.now();
+function slOnText(text, via) {
+  via = via || 'sound';
+  if (via === 'sound') { SL.lastHeard = text; SL.lastHeardAt = Date.now(); }
   let m;
   if ((m = RE_N.exec(text))) {
-    if (slJoining) {
-      slJoining = false; closeSheet();
-      slStartGame(m[1], 1, m[2], cleanName($('#slName').value), cleanName(m[3]));
-      Snd.send([msgJ()]);
-      toast(`Joined ${SL.names[0]}'s game.`);
-    } else if (mode === 'sound' && m[1] === SL.gid) Snd.log.unshift({ t: '', kind: 'in', text: '(invite repeated, already in this game)' });
-    else toast('Heard a game invite. Tap Join on the home screen to accept it.');
+    const [, gid, tab, hs, hname] = m, hostSeat = +hs;
+    if (slJoining === via && (via !== 'net' || gid === slJoinGid)) {
+      slJoining = null; closeSheet();
+      slStartGame(gid, 1 - hostSeat, tab, cleanName($('#slName').value), cleanName(hname), { net: via === 'net', mic: via === 'sound', host: false });
+      if (via === 'net') { slSend([msgJ()]); SL.sentJ = true; slSave(); }
+      toast(`Joined ${nm(hostSeat)}'s game.`);
+    } else if (!(mode === 'sound' && gid === SL.gid) && via === 'sound') toast('Heard a game invite. Tap Join by sound on the home screen to accept it.');
   } else if ((m = RE_J.exec(text))) {
-    if (mode === 'sound' && SL.seat === 0 && m[1] === SL.gid) { SL.heardOpp = true; if (m[2]) SL.names[1] = cleanName(m[2]); names = SL.names; slSave(); render(); toast(`${nm(1)} joined by sound.`); }
+    if (mode === 'sound' && m[1] === SL.gid && SL.host) {
+      const first = !SL.heardOpp; SL.heardOpp = true;
+      if (m[2]) SL.names[oppSeat()] = cleanName(m[2]);
+      names = SL.names; slSave(); render();
+      if (first) toast(`${nm(oppSeat())} joined.`);
+    }
   } else if ((m = RE_M.exec(text))) {
-    if (mode !== 'sound' || m[1] !== SL.gid) { toast('Heard a move from a different game.'); }
+    if (mode !== 'sound' || m[1] !== SL.gid) { if (via === 'sound') toast('Heard a move from a different game.'); }
     else slApplyHeard(parseInt(m[2], 36), m[3], m[4]);
+  } else if ((m = RE_XY.exec(text))) {
+    const [, kind, gid, seat] = m;
+    if (mode === 'sound' && gid === SL.gid && +seat !== SL.seat) {
+      const away = kind === 'X';
+      if (away !== SL.away) toast(away ? `${nm(+seat)} is playing both sides on their phone.${SL.net ? ' You can watch here.' : ''}` : 'Back to two phones.');
+      SL.away = away; SL.awaySeat = +seat; SL.heardOpp = true; slSave(); render();
+    }
   }
   renderSound();
 }
+function slTail() { let k = SL.moves.length; while (k > 0 && SL.mine[k - 1] === '1') k--; return k; }
 function slResend() {
-  const out = [];
-  if (!SL.heardOpp && SL.seat === 0) out.push(msgN());
-  if (SL.seat === 1 && !SL.by.includes(1)) out.push(msgJ());
-  let k = SL.moves.length; while (k > 0 && SL.by[k - 1] === SL.seat) k--;
-  for (let i = k; i < SL.moves.length; i++) out.push(msgM(i + 1));
-  if (!out.length) { const last = SL.by.lastIndexOf(SL.seat); if (last >= 0) out.push(msgM(last + 1)); }
-  if (!out.length) return toast('Nothing of yours to resend yet.');
-  Snd.send(out);
+  const head = [SL.host ? msgN() : msgJ()];
+  if (SL.net) Net.send(head.concat(SL.moves.map((_, i) => msgM(i + 1)), [SL.solo ? msgX() : msgY()])).then(ok => { SL.netFail = !ok; renderSound(); toast(ok ? 'Sent all moves over the internet.' : 'Could not reach the internet relay.'); });
+  if (SL.mic && Snd.started) {
+    const out = [];
+    if (SL.host && !SL.heardOpp) out.push(msgN());
+    if (!SL.host && !SL.by.includes(SL.seat)) out.push(msgJ());
+    const k = slTail();
+    if (SL.solo) out.push(msgX()); else if (SL.by.slice(k).some(s => s !== SL.seat)) out.push(msgY());
+    for (let i = k; i < SL.moves.length; i++) out.push(msgM(i + 1));
+    if (out.length === 0 && SL.moves.length) out.push(msgM(SL.moves.length));
+    if (!out.length) return toast('Nothing to resend yet.');
+    if (out.length > 4) toast(`Chirping ${out.length} messages, about ${Math.round(out.length * 1.9)} seconds. Keep the phones together.`);
+    Snd.send(out);
+  }
+  if (!SL.net && !(SL.mic && Snd.started)) toast('Turn on sound or the internet first.');
 }
 async function slEnsureSound() {
   try { await Snd.start(); return true; }
   catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Microphone was blocked. Allow it in Settings → Safari → Microphone.' : (e.message || String(e))); renderSound(); return false; }
 }
-async function slHost() {
-  const nmv = cleanName($('#slName').value); ls.set('cupola.slname', nmv);
-  if (!(await slEnsureSound())) return;
-  const gid = Math.floor(46656 + Math.random() * (1679616 - 46656)).toString(36).slice(-3);
-  slStartGame(gid, 0, TAB_OF[$('#tabSel').value] || 's', nmv, '');
-  Snd.send([msgN()]);
+async function slSetMic(onv) {
+  if (onv) { if (!(await slEnsureSound())) return; SL.mic = true; toast('Sound on. Moves will also travel as chirps.'); }
+  else { SL.mic = false; Snd.stop(); }
+  slSave(); renderSound(); render();
 }
-async function slJoin() {
-  ls.set('cupola.slname', cleanName($('#slName').value));
+function slSetNet(onv) {
+  SL.net = onv;
+  if (onv) { Net.connect(SL.gid); toast('Using the internet. On the other phone open the menu and choose Use the internet too.'); }
+  else Net.close();
+  slSave(); renderSound(); render();
+}
+function slSolo(onv) {
+  if (onv) {
+    SL.solo = true; SL.soloStart = SL.moves.length; SL.away = false; slSave();
+    slSend([msgX()]);
+    toast(`Playing both sides on this phone.${SL.net ? ' The other phone watches live.' : ' The other phone pauses.'}`);
+  } else {
+    SL.solo = false; slSave();
+    const out = [msgY()];
+    for (let i = SL.soloStart; i < SL.moves.length; i++) out.push(msgM(i + 1));
+    if (SL.net) Net.send(out).then(ok => { SL.netFail = !ok; renderSound(); });
+    if (SL.mic && Snd.started) { if (out.length > 4) toast(`Chirping ${out.length - 1} moves to the other phone, about ${Math.round(out.length * 1.9)} seconds.`); Snd.send(out); }
+    else if (!SL.net) toast('Turn on sound or the internet so the other phone can catch up.');
+    else toast('Back to two phones.');
+  }
+  render(); renderSound();
+}
+function slMyName() { const v = cleanName($('#slName').value); ls.set('cupola.slname', v); return v; }
+async function slHost(via) {
+  const nmv = slMyName();
+  if (via === 'sound' && !(await slEnsureSound())) return;
+  slStartGame(newGid(), 0, TAB_OF[$('#tabSel').value] || 's', nmv, '', { net: via === 'net', mic: via === 'sound', host: true });
+  slSend([msgN()]);
+  if (via === 'net') codeSheet();
+}
+function codeSheet() {
+  const v = sheet(`<h2>Game code</h2><p class="code">${esc(SL.gid.toUpperCase())}</p><p class="mute">On the other phone open this page, tap <b>Join online</b> and enter this code. It also shows in the bar above the market.</p><div class="row"><button class="btn pri" data-o="x">Done</button></div>`);
+  v.onclick = e => { if (e.target.closest('[data-o]')) closeSheet(); };
+}
+async function slJoinSound() {
+  slMyName();
   if (!(await slEnsureSound())) return;
-  slJoining = true;
-  const v = sheet(`<h2>Listening for an invite</h2><p class="mute">On the other phone tap <b>Host a game</b>. Hold the phones 30–100 cm apart with the volume up. If nothing happens, tap Resend on the other phone.</p>
+  slJoining = 'sound';
+  const v = sheet(`<h2>Listening for an invite</h2><p class="mute">On the other phone tap <b>Host by sound</b>. Hold the phones 30–100 cm apart with the volume up. If nothing happens, tap Resend on the other phone.</p>
     <div class="smeter" style="margin:12px 0"><i id="jMeter"></i></div><div class="diag" id="jDiag"></div>
     <div class="row"><button class="btn" data-o="x">Cancel</button></div>`);
   $('#jDiag').textContent = Snd.diag();
-  v.onclick = e => { if (e.target.closest('[data-o]')) { slJoining = false; closeSheet(); } };
+  v.onclick = e => { if (e.target.closest('[data-o]')) { slJoining = null; closeSheet(); } };
+}
+function slJoinNet() {
+  slMyName();
+  const code = $('#nlCode').value.trim().toLowerCase();
+  if (!/^[0-9a-z]{5}$/.test(code)) return toast('Enter the 5-character game code.');
+  slJoining = 'net'; slJoinGid = code;
+  Net.connect(code);
+  const v = sheet(`<h2>Joining ${esc(code.toUpperCase())}</h2><p class="mute">Connecting and waiting for the host's game. If nothing happens in a few seconds, ask the host to tap Resend.</p><div class="diag" id="jNet">Connecting…</div><div class="row"><button class="btn" data-o="x">Cancel</button></div>`);
+  v.onclick = e => { if (e.target.closest('[data-o]')) { slJoining = null; Net.close(); closeSheet(); } };
+}
+// Move a computer or pass-and-play game onto two phones: the other phone replays its moves.
+function slUpgradeSheet() {
+  if (!ll) return toast("This game started before switching was added, so it can't move to two phones. New games can.");
+  const v = sheet(`<h2>Switch to two phones</h2><p class="mute">Which player are you on this phone?</p>
+    <div class="row">${[0, 1].map(i => `<button class="btn" data-seat="${i}">I'm ${esc(nm(i))}</button>`).join('')}</div>
+    <p class="mute">How will the phones talk? You can change this later from the menu.</p>
+    <div class="row"><button class="btn pri" data-via="net">Internet</button><button class="btn" data-via="sound">Sound</button><button class="btn" data-o="x">Cancel</button></div>
+    <p class="note">The other phone then joins with the game code (internet) or Join by sound. By sound, the game so far is sent move by move, about 2 seconds each.</p>`);
+  let seat = 0;
+  const mark = () => v.querySelectorAll('[data-seat]').forEach(b => b.classList.toggle('ok', +b.dataset.seat === seat));
+  mark();
+  v.onclick = e => {
+    const sb = e.target.closest('[data-seat]'); if (sb) { seat = +sb.dataset.seat; return mark(); }
+    const vb = e.target.closest('[data-via]'); if (vb) { closeSheet(); return slUpgrade(seat, vb.dataset.via); }
+    if (e.target.closest('[data-o]')) closeSheet();
+  };
+}
+async function slUpgrade(seat, via) {
+  if (via === 'sound' && !(await slEnsureSound())) return;
+  const d = { gid: ll.gid, tab: ll.tab, seat, host: true, heardOpp: false, net: via === 'net', mic: via === 'sound', moves: ll.moves.slice(), names: names.slice() };
+  if (mode === 'bot') d.names[1 - seat] = `Player ${2 - seat}`;
+  d.names[seat] = (mode === 'bot' ? cleanName($('#slName').value) || cleanName($('#myName').value) : cleanName(d.names[seat])) || `Player ${seat + 1}`;
+  d.mine = d.moves.map(() => '1').join('');
+  let st; try { st = slReplay(d); } catch (e) { return toast('This game could not be moved.'); }
+  ls.del('cupola.local');
+  slEnter(st);
+  const out = [msgN()].concat(SL.moves.map((_, i) => msgM(i + 1)));
+  if (via === 'sound' && out.length > 4) toast(`Chirping the game so far: ${out.length} messages, about ${Math.round(out.length * 1.9)} seconds. Tap Join by sound on the other phone first.`);
+  slSend(out);
+  if (via === 'net') codeSheet();
 }
 function openSound() {
   const d = JSON.parse(ls.get('cupola.slgame') || 'null'); if (!d) return;
-  let st; try { st = slReplay(d); } catch (e) { return toast('That saved sound game could not be loaded.'); }
-  mode = 'sound'; names = SL.names; hist = []; seenSummary = null; on.code = null; link = null; localId = null;
-  showGame(); setState(st, true); renderSound();
+  let st; try { st = slReplay(d); } catch (e) { return toast('That saved game could not be loaded.'); }
+  slEnter(st);
+  if (SL.mic && !Snd.started) toast('Tap Turn on sound to keep playing by sound.');
 }
 let lvlLast = 0;
 Snd.onLevel = r => {
@@ -1818,29 +1989,42 @@ Snd.onLevel = r => {
   const a = document.getElementById('sMeter'), b = document.getElementById('jMeter');
   if (a) a.style.width = w; if (b) b.style.width = w;
 };
-Snd.onText = slOnText;
+Snd.onText = t => slOnText(t, 'sound');
 Snd.onChange = () => { renderSound(); const j = document.getElementById('jDiag'); if (j) j.textContent = Snd.diag(); };
+Net.onText = t => slOnText(t, 'net');
+Net.onChange = () => { renderSound(); const j = document.getElementById('jNet'); if (j) j.textContent = Net.status === 'live' ? 'Connected. Waiting for the host…' : Net.status === 'offline' ? 'No internet connection.' : 'Connecting…'; };
 function renderSound() {
   const bar = $('#soundBar'); if (!bar) return;
   bar.classList.toggle('hidden', mode !== 'sound');
   if (mode !== 'sound') return;
-  const st = Snd.sending ? 'send' : Snd.listening ? 'listen' : 'off';
-  $('#sChip').className = 'schip ' + st;
-  $('#sChipText').textContent = Snd.sending ? 'Sending…' : Snd.listening ? 'Listening' : 'Sound off';
-  $('#sOn').classList.toggle('hidden', Snd.started);
-  $('#sResend').disabled = Snd.sending || !Snd.started;
-  $('#sTest').disabled = Snd.sending;
+  const nst = !SL.net ? 'off' : Net.status === 'live' && !SL.netFail ? 'listen' : 'send';
+  $('#nChip').className = 'schip ' + nst;
+  $('#nChipText').textContent = !SL.net ? 'Internet off' : SL.netFail ? 'Internet: not sent' : Net.status === 'live' ? 'Internet live' : Net.status === 'offline' ? 'No internet' : 'Connecting…';
+  const sst = Snd.sending ? 'send' : Snd.listening ? 'listen' : 'off';
+  $('#sChip').className = 'schip ' + sst;
+  $('#sChipText').textContent = Snd.sending ? 'Chirping…' : Snd.listening ? 'Listening' : SL.mic ? 'Sound paused' : 'Sound off';
+  $('#sOn').textContent = Snd.started ? 'Stop sound' : SL.mic ? 'Turn on sound' : 'Use sound';
+  $('#sOn').classList.toggle('pri', SL.mic && !Snd.started);
+  $('#sNet').textContent = SL.net ? 'Stop internet' : 'Use internet';
+  $('#sResend').disabled = Snd.sending || !(SL.net || (SL.mic && Snd.started));
+  $('#sTest').classList.toggle('hidden', !SL.mic);
+  $('#sMeterBox').classList.toggle('hidden', !Snd.started);
+  $('#sCodeLine').innerHTML = `Game <b>${esc(SL.gid.toUpperCase())}</b>` + (SL.solo ? ' · playing both sides on this phone' : SL.away ? ` · ${esc(nm(SL.awaySeat))} is playing both sides` : '') + (SL.host && !SL.heardOpp && SL.net ? ' · on the other phone tap Join online and enter this code' : '');
   const ago = SL.lastHeardAt ? Math.round((Date.now() - SL.lastHeardAt) / 1000) + 's ago' : 'nothing yet';
-  $('#sDiag').textContent = Snd.diag() + ' · game ' + SL.gid + ', move ' + SL.moves.length + ' · last heard: ' + (SL.lastHeard ? '“' + SL.lastHeard + '” ' + ago : ago);
+  $('#sDiag').textContent = Snd.diag() + ' · internet ' + (SL.net ? Net.status : 'off') + ' · move ' + SL.moves.length + ' · last heard by sound: ' + (SL.lastHeard ? '“' + SL.lastHeard + '” ' + ago : ago);
   $('#sWarn').textContent = SL.warn; $('#sWarn').classList.toggle('hidden', !SL.warn);
-  $('#sLog').innerHTML = Snd.log.slice(0, 15).map(l => `<li class="${esc(l.kind)}"><time>${esc(l.t)}</time> ${esc(l.text)}</li>`).join('');
+  $('#sLog').innerHTML = Snd.log.concat(Net.log).slice(0, 20).map(l => `<li class="${esc(l.kind)}"><time>${esc(l.t)}</time> ${esc(l.text)}</li>`).join('');
 }
 setInterval(() => { if (mode === 'sound') renderSound(); }, 5000);
-$('#sOn').onclick = async () => { if (await slEnsureSound()) toast('Listening for the other phone.'); };
+$('#sOn').onclick = () => slSetMic(!Snd.started);
+$('#sNet').onclick = () => slSetNet(!SL.net);
 $('#sResend').onclick = slResend;
 $('#sTest').onclick = () => Snd.test().catch(e => toast(e.message || String(e)));
-$('#slHost').onclick = slHost;
-$('#slJoin').onclick = slJoin;
+$('#slHost').onclick = () => slHost('sound');
+$('#slJoin').onclick = slJoinSound;
+$('#nlHost').onclick = () => slHost('net');
+$('#nlJoin').onclick = slJoinNet;
+$('#nlCode').addEventListener('keydown', e => { if (e.key === 'Enter') slJoinNet(); });
 $('#slTest').onclick = () => Snd.test().catch(e => toast(e.message || String(e)));
 $('#sProto').value = Snd.opt.proto; $('#sProto').onchange = e => Snd.setProto(e.target.value);
 $('#sVol').value = Snd.opt.vol; $('#sVolVal').textContent = Snd.opt.vol + '%';
@@ -1852,7 +2036,8 @@ if (document.querySelector('link[rel=manifest]')) {
   } else $('#offline').textContent = 'Open the https link to save it for offline play.';
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches)) $('#offline').textContent += ' Tip: Share → Add to Home Screen to play offline.';
 }
-if (typeof ggwave_factory !== 'function') { $('#slState').textContent = 'Sound play needs the standalone version of this game (it uses the microphone).'; ['#slHost', '#slJoin', '#slTest'].forEach(q => $(q).disabled = true); }
+if (typeof ggwave_factory !== 'function') { $('#slSoundUi').classList.add('hidden'); }
+if (window.claude && window.claude.use) { $('#netUi').classList.add('hidden'); }
 
 // ---------- boot ----------
 async function autoResume(hotCode) {
@@ -1872,7 +2057,7 @@ function start(data) {
   refreshHome();
   if (data && data.S && (data.mode === 'bot' || data.mode === 'pass')) { mode = data.mode; names = data.names; link = data.link || null; localId = data.localId || null; showGame(); setState(data.S, true); maybeBot(); }
   const c = window.claude;
-  if (!c || !c.use) { $('#onlineState').textContent = 'Online play works when this page is opened on claude.ai while signed in. One-phone modes work anywhere.'; return; }
+  if (!c || !c.use) { $('#claudeCard').classList.add('hidden'); return; }
   Promise.all([c.use('db'), c.use('user').catch(() => null)]).then(async ([db, u]) => {
     if (!db) { $('#onlineState').textContent = 'Online play is unavailable in this view (sign in on claude.ai to use it). One-phone modes still work.'; return; }
     on.db = db;
