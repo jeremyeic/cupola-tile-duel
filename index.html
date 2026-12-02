@@ -1970,12 +1970,13 @@ function slApplyHeard(n, code, chk) {
   try { ns = E.apply(S, decodeMove(code)); } catch (e) { SL.warn = `Couldn't use move ${n} (garbled?). Ask for Resend.`; return; }
   if (stateHash(ns) !== chk) { SL.warn = `Move ${n} arrived garbled. Ask the other phone to tap Resend.`; return; }
   SL.moves.push(code); SL.by.push(who); SL.hashes.push(chk); SL.mine += '0'; SL.heardOpp = true; SL.warn = '';
-  const wasMine = myTurn();
-  setState(ns); slSave();
+  const wasMine = myTurn(), catching = Date.now() < (SL.catchUntil || 0);
+  if (catching) SL.catchUntil = Date.now() + 1500;
+  setState(ns, catching); slSave();
   const nx = SL.buffer[SL.moves.length + 1]; delete SL.buffer[SL.moves.length + 1];
   if (nx) return slApplyHeard(SL.moves.length + 1, nx[0], nx[1]);
   SL.buffer = {};
-  if (!wasMine && myTurn()) notifyTurn();
+  if (!wasMine && myTurn() && !catching) notifyTurn();
 }
 function slOnText(text, via) {
   via = via || 'sound';
@@ -2205,10 +2206,16 @@ const alertId = () => ls.get('cupola.alert') || '';
 const msgA = () => 'A' + SL.gid + SL.seat + (alertId() || '-');
 function alertLabel() { const t = alertId() ? 'Turn alerts: on' : 'Turn alerts when closed'; ['#alertBtn', '#sAlert'].forEach(q => { const b = $(q); if (b) b.textContent = t; }); }
 function sendAlertTopic() { if (mode === 'sound' && SL.net && SL.gid) Net.send([msgA()]); }
-function alertUrl(topic, title) { return ALERT_HOST + topic + '?' + new URLSearchParams({ title, tags: 'game_die', priority: '4', click: location.origin + location.pathname + (SL.gid ? '?g=' + SL.gid : '') }); }
+// The tap-through link carries enough to rebuild the game anywhere (a browser with no save, or iPhone's separate
+// Home Screen storage): game id, the recipient's seat, tablets, host flag and names. Moves then come from the relay.
+function gameLink(forSeat) {
+  if (!SL.gid) return location.origin + location.pathname;
+  return location.origin + location.pathname + '?' + new URLSearchParams({ g: SL.gid, s: String(forSeat), t: SL.tab, h: (forSeat === SL.seat ? SL.host : !SL.host) ? '1' : '0', a: cleanName(SL.names[0] || ''), b: cleanName(SL.names[1] || '') });
+}
+function alertUrl(topic, title, click) { return ALERT_HOST + topic + '?' + new URLSearchParams({ title, tags: 'game_die', priority: '4', click: click || location.origin + location.pathname }); }
 function postAlert(text) {
   if (!SL.oppAlert || SL.oppAlert === '-') return;
-  fetch(alertUrl('cupola-' + SL.oppAlert, 'Cupola'), { method: 'POST', body: text }).catch(() => {});
+  fetch(alertUrl('cupola-' + SL.oppAlert, 'Cupola', gameLink(1 - SL.seat)), { method: 'POST', body: text }).catch(() => {});
 }
 function alertSheet() {
   let id = alertId();
@@ -2250,7 +2257,19 @@ function start(data) {
   const n = ls.get('cupola.name'); if (n) $('#myName').value = n;
   refreshHome();
   { const g = new URLSearchParams(location.search).get('g'); // opened from a turn alert
-    if (g) { try { history.replaceState(null, '', location.pathname); } catch (e) {} const d = JSON.parse(ls.get('cupola.slgame') || 'null'); if (!mode && d && d.gid === g) openSound(); } }
+    if (g && /^[0-9a-z]{5}$/.test(g)) {
+      const q = new URLSearchParams(location.search);
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      const d = JSON.parse(ls.get('cupola.slgame') || 'null');
+      if (!mode && d && d.gid === g) openSound();
+      else if (!mode && /^[01]$/.test(q.get('s') || '') && TABS[q.get('t')]) {
+        // no save here (another browser, or iPhone's separate Home Screen storage): rebuild and catch up over the internet
+        const seat = +q.get('s'), nmz = [cleanName(q.get('a') || ''), cleanName(q.get('b') || '')];
+        slStartGame(g, seat, q.get('t'), nmz[seat], nmz[1 - seat], { net: true, mic: false, host: q.get('h') === '1' });
+        SL.heardOpp = true; SL.sentJ = true; SL.catchUntil = Date.now() + 6000; slSave();
+        toast('Catching up on the game over the internet…');
+      }
+    } }
   if (data && data.S && (data.mode === 'bot' || data.mode === 'pass')) { mode = data.mode; names = data.names; link = data.link || null; localId = data.localId || null; showGame(); setState(data.S, true); maybeBot(); }
   const c = window.claude;
   if (!c || !c.use) { $('#claudeCard').classList.add('hidden'); return; }
