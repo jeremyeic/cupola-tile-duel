@@ -53,7 +53,7 @@ manifest = {
     "id": "./", "name": "Cupola Tile Duel", "short_name": "Cupola",
     "description": "A two-player tile-drafting duel. Play the computer, pass one phone, or play on two phones online or by sound.",
     "start_url": "./", "scope": "./", "display": "standalone",
-    "background_color": "#2638c0", "theme_color": "#2638c0",
+    "background_color": "#070b26", "theme_color": "#070b26",
     "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
               {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}],
     "launch_handler": {"client_mode": ["navigate-existing", "auto"]},
