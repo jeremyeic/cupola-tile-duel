@@ -1684,6 +1684,18 @@ const SYNC = (() => {
     if (best) heard(g, 'o', best);
   }
 
+  // Two players may tap "Rematch" at the same moment and each start a new game. The first invite in the old game's log
+  // counts: a device whose own invite came second joins the other game. take(line) gets that invite.
+  async function rematch(oldGid, gid, take){
+    for (const ms of [1200, 3000]){
+      await new Promise(r => setTimeout(r, ms));
+      const g = o.games()[gid]; if (!g || g !== cur() || g.moves.length) return;
+      const h = await NET.history(oldGid), since = now() / 1000 - 120;
+      const first = (h || []).filter(x => x.time > since).flatMap(x => x.lines).find(l => /^[NL][0-9a-z]{5}/.test(l) && l.slice(1, 6) !== oldGid);
+      if (first && first.slice(1, 6) !== gid && cur() === g && !g.moves.length) return take(first);
+    }
+  }
+
   // ---- what the player sees. bar(text, attributes of the button, label): the game's own banner
   function banner(bar){
     const g = cur(); if (!g || !two(g)) return '';
@@ -1721,7 +1733,7 @@ const SYNC = (() => {
     // connect(g): (re)join the game's log and say hello | renew(g): forget what was already sent (it was in the old log)
     // busy(g): still reading the log after opening | save() | refresh(): redraw status, banner, sheet | toast(title, text)
     setup(h){ o = h; if (typeof setInterval === 'function') setInterval(() => { tick(); const g = cur(); stayAwake(!!(g && g.table)); }, 1000); },
-    line, move, go, banner, modeRow, tick, ver, mode,
+    line, move, go, rematch, banner, modeRow, tick, ver, mode,
     // the game's setup changed (options learnt from the host's invite): work the states out again
     reset(g){ rec(g).st = null; },
     settled: g => rec(g).ok, pending: g => Math.max(0, g.moves.length - rec(g).ok), switching: g => !!g.want,
@@ -1904,7 +1916,7 @@ function viewSeat(){
   return actorNow() || ui.lastActor || G.mySeat || 'A';
 }
 function canAct(){
-  const a=actorNow(); if(!a || !G) return false;
+  const a=actorNow(); if(!a || !G || G.moved) return false;
   if(G.role==='local') return G.bot ? a==='A' : true;
   if(G.table) return !!G.hostSeat;             // everything is public in Cupola, so the table can play every move
   if(!G.mySeat) return false;
@@ -2214,8 +2226,10 @@ function renderLayer(){
   const covered=!!(ui.sheet || (S && !ui.home && S.phase==='over' && ui.overSeen!==S._v));
   if(S && S.phase==='over') ui.toastQ=ui.toastQ.filter(t=>!t.tip);           // tips are no use once the game is over
   const tipWaits=ui.toastQ.length && ui.toastQ[0].tip && (covered || ui.home);   // a tip waits until the sheet is closed
-  if(ui.toastQ.length && !tipWaits) h+=`<div class="toast ${covered?'top':''} ${ui.shown.toast===ui.toastQ[0]?'still':''}" role="status"><div class="tx">${emblem(34)}<div><b>${ui.toastQ[0].t}</b><div>${ui.toastQ[0].p}</div></div><button class="pill" data-act="toastok">Got it</button></div></div>`;
+  if(ui.toastQ.length && !tipWaits && !(ui.invite && !ui.home)) h+=`<div class="toast ${covered?'top':''} ${ui.shown.toast===ui.toastQ[0]?'still':''}" role="status"><div class="tx">${emblem(34)}<div><b>${ui.toastQ[0].t}</b><div>${ui.toastQ[0].p}</div></div><button class="pill" data-act="toastok">Got it</button></div></div>`;
+  const old=ui.sheet && ui.shown.sheet===ui.sheet && L.querySelector('.scrim[data-act=scrim] .sheet'), keep=old&&{t:old.scrollTop, d:[...old.querySelectorAll('details')].map(x=>x.open)};
   L.innerHTML=h;
+  if(keep){ const el=L.querySelector('.scrim[data-act=scrim] .sheet'); if(el){ el.querySelectorAll('details').forEach((x,i)=>{ if(keep.d[i]!==undefined) x.open=keep.d[i]; }); el.scrollTop=keep.t; } }
   ui.shown={sheet:ui.sheet, toast:ui.toastQ[0], recap:ui.recap};
   armWalk();
 }
@@ -2516,7 +2530,7 @@ const TIPS = {
   chip:['Bonus chips','Each player takes exactly 2 chips a round. At round end 2 chips of a line’s colour, or any 3, stand in for each missing tile.'],
   draw:['Hidden plates','You paid 1 point. Draw more for 1 point each, or keep one: the others go back under the pile.']
 };
-function tip(k){ if(!prefs.coach || prefs.seen[k] || !TIPS[k] || quiet()) return; prefs.seen[k]=1; savePrefs(); ui.toastQ.push({t:TIPS[k][0],p:TIPS[k][1],tip:true}); }
+function tip(k){ if(!prefs.coach || (G && G.table) || prefs.seen[k] || !TIPS[k] || quiet()) return; prefs.seen[k]=1; savePrefs(); ui.toastQ.push({t:TIPS[k][0],p:TIPS[k][1],tip:true}); }
 function tipsFor(B,N){
   const l=N.last; if(!l || N._undo!==undefined) return;
   if(l.t==='plate' && N.phase==='play' && B.phase==='play') tip('plates');
@@ -2602,7 +2616,7 @@ function setState(N, local){
   const na=actorNow();
   if(Pv) ui.fresh=freshCells(Pv,S);
   // your turn again: flash and chime (not while catching up, not for your own moves)
-  if(!local && !q && isNet() && G.mySeat && !G.oneSeat && na===G.mySeat && pa!==G.mySeat && S.phase!=='over'){ if(prefs.flash) turnFlash(); chime(); }
+  if(!local && !q && isNet() && G.mySeat && !G.oneSeat && S._undo!==seatI(G.mySeat) && na===G.mySeat && pa!==G.mySeat && S.phase!=='over'){ if(prefs.flash) turnFlash(); chime(); }
   if(!local && !q && G.bot && na==='A' && pa==='B') chime();
   if(local && G.role==='local' && !G.bot && pa && na && na!==pa && prefs.flash && !q) splash(G.names[na], 'your turn');
   if(S._undo!==undefined) ui.recap=null;
@@ -2646,6 +2660,7 @@ function openGame(gid, opts={}){
   clearTimeout(botTimer);
   G=games[gid]; if(!G) return;
   if(ui.nearBox){ ui.nearBox=false; NEAR.browse(null); }
+  if(ui.home) scrollTo(0,0);
   stack=safeReplay(G); S=stack[stack.length-1]; applied=G.moves.length;
   ui.home=false; ui.overSeen=S.phase==='over'?S._v:null; ui.recap=null; ui.sheet=null; ui.lastActor=actorNow(); ui.tbase=S; ui.sel=null; ui.hint=null; ui.fresh=[];
   if(G.net.internet){ ui.quietUntil=Date.now()+4000; ui.quietCap=Date.now()+6000; NET.connect(G.gid); } else NET.disconnect();
@@ -2736,7 +2751,7 @@ function fullSync(from=0){
   const h=hello(); if(!h) return [];
   // both names and the host seat, so a phone that only knows the code can ask which player it is
   const ch=checksOf(G), lines=[P.msgN(G)]; if((G.role==='join' && !G.table) || G.joined) lines.push(P.msgJ(G)); for(let i=from;i<G.moves.length;i++) lines.push(P.msgM(G,i,ch[i]));
-  if(G.oneSeat) lines.push(P.msgX(G,G.oneSeat)); else if(G.hadX) lines.push(P.msgY(G,G.mySeat));
+  if(G.oneSeat) lines.push(P.msgX(G,G.oneSeat)); else if(G.hadX) lines.push(P.msgY(G,G.mySeat||G.hostSeat||'A'));
   if(G.mySeat && (prefs.alerts || G.sentA)) lines.push(alertLine(G,true));
   return lines;
 }
@@ -2763,6 +2778,7 @@ function onText(text, via, time){
   if(!g){
     if(m.type!=='N') return;
     if(ui.joining && via==='sound'){ g=games[m.gid]=makeGame({gid:m.gid,tab:m.tab,role:'join',net:{internet:false,sound:true}}); applyN(g,m); ui.joining=null; openGame(m.gid); toastNow('Joined!', `You’re playing ${esc(m.name)}. Moves will chirp between the phones.`); return; }
+    if(G && G.table && !ui.home){ if(S && S.phase==='over' && !quiet()) followTable(m.gid); return; }       // the table goes with the players
     if(G && isNet() && !ui.home){ ui.invite=Object.assign({},m,{via}); renderLayer(); }
     return;
   }
@@ -2775,12 +2791,12 @@ function onText(text, via, time){
   else if(m.type==='M'){
     const r=SYNC.move(g,m,via);
     if(r && r.disagree!==undefined){ g.warn=`The phones disagree about move ${r.disagree+1}. Tap Resend on the other phone.`; changed=true; }
-    else if(r){ changed=true; rewrite=r.rewrite; newMoves=r.newMoves;
+    else if(r){ changed=true; rewrite=r.rewrite; newMoves=r.newMoves; if(r.rewrite) g.mineAt=-1;
       if(cur && r.lost.length) r.crossed?toastNow('Take-back cancelled','Your take-back crossed with their move, so their move stands.'):toastNow('Already played','That turn had just been played on another device, so that move counts.'); }
   }
-  else if(m.type==='X'){ if(g.oneSeat!==m.seat){ g.oneSeat=m.seat; g.hadX=true; changed=true; if(cur && g.mySeat && g.mySeat!==m.seat) toastNow('Watching live', `${esc(g.names[m.seat])} is playing both sides on their phone. You’ll see every move here.`); } }
+  else if(m.type==='X'){ if(g.oneSeat!==m.seat){ g.oneSeat=m.seat; g.hadX=true; changed=true; if(cur && !quiet() && g.mySeat && g.mySeat!==m.seat) toastNow('Watching live', `${esc(g.names[m.seat])} is playing both sides on their phone. You’ll see every move here.`); } }
   else if(m.type==='A'){ if(m.seat!==g.mySeat){ g.alertIds=g.alertIds||{}; if((g.alertIds[m.seat]||null)!==m.id){ g.alertIds[m.seat]=m.id; changed=true; } } }
-  else if(m.type==='Y'){ if(g.oneSeat){ g.oneSeat=null; changed=true; if(cur && g.mySeat) toastNow('Two phones again','Normal turns resume.'); } }
+  else if(m.type==='Y'){ if(g.oneSeat){ g.oneSeat=null; changed=true; if(cur && !quiet() && g.mySeat) toastNow('Two phones again','Normal turns resume.'); } }
   else if(m.type==='R'){ handleR(g,m,via,time); return; }
   if(!changed) return;
   if(cur) syncCurrent(rewrite, newMoves); else { summarize(g); LS.set('games',games); }
@@ -2892,6 +2908,12 @@ function joinGame(code){
   if(!games[code]) games[code]=makeGame(Object.assign({gid:code,role:'join',net:{internet:true,sound:false}}, t?{table:true,sentJnet:true,sentJsnd:true}:{}));
   else { games[code].net.internet=true; if(t && !games[code].table) toastNow('Already in this game', 'This device plays in that game, so it can’t be its table too.'); }
   openGame(code);
+}
+// The table follows the players into their next game.
+function followTable(gid){
+  if(NEAR.has(G.gid)) NEAR.mark(gid);
+  if(!games[gid]) games[gid]=makeGame({gid,role:'join',table:true,sentJnet:true,sentJsnd:true,net:{internet:true,sound:false}});
+  openGame(gid);
 }
 function hostGame(via){
   saveName();
@@ -3045,6 +3067,12 @@ function rematch(){
   if(net && old.net.internet) NET.publish(old.gid,[n]);       // the other phone is still listening on the old game
   ui.overSeen=null; openGame(g.gid);
   if(net){ if(g.net.internet) NET.publish(g.gid,[n]); if(g.net.sound && SND.started) chirp([n]); }
+  // the other player may have tapped Rematch at the same moment: the first invite counts
+  if(net && old.net.internet) SYNC.rematch(old.gid, g.gid, line=>{
+    const inv=P.parse(line); if(!inv || g.joined) return;
+    delete games[g.gid]; if(NEAR.has(old.gid)) NEAR.mark(inv.gid);
+    const n2=games[inv.gid]=games[inv.gid]||makeGame({gid:inv.gid,tab:inv.tab,role:'join',net:Object.assign({},old.net)}); if(!n2.mySeat) applyN(n2,inv);
+    openGame(inv.gid); toastNow('Same rematch', `${esc(inv.name)} had just started it too, so you’re both in that game.`); });
 }
 document.addEventListener('keydown', ev=>{
   if(ev.key==='Escape' && ui.sheet && ui.sheet.k!=='seat') closeSheet();
