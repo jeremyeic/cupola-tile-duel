@@ -6,7 +6,7 @@ the rules engine decides what is legal; a few steps tap the real buttons.
 
 Run:  <venv with playwright>/bin/python tests/e2e.py            (all)
       <venv>/bin/python tests/e2e.py online seat                (some)"""
-import json, os, random, sys, threading, time
+import json, os, random, shutil, struct, sys, tempfile, threading, time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
@@ -129,6 +129,16 @@ def t_online(browser):
     check('same final score on both phones', fa == fb, (fa, fb))
     A.evaluate("() => { const c = window.__CU; c.ui.sheet = null; c.render(); }")     # close the round-5 scoring
     check('result sheet shows', A.locator('.banner h2').count() == 1)
+    # rematch: a new game with the same players; the other phone gets an invite and joins it
+    A.click('.scrim [data-act=rematch]'); A.wait_for_timeout(300)
+    if A.locator('.scrim [data-act=close]').count(): A.locator('.scrim [data-act=close]').first.click()
+    g2 = cu(A, 'c.G.gid')
+    check('rematch starts a new game', g2 != code and cu(A, 'c.G.moves.length') == 0, g2)
+    check('the other phone is invited', wait(lambda: B2.locator('[data-act=invjoin]').count() == 1, 10))
+    if B2.locator('[data-act=invjoin]').count(): B2.click('[data-act=invjoin]')
+    check('the other phone joins the rematch', wait(lambda: cu(B2, 'c.G.gid') == g2 and cu(A, 'c.G.joined') is True, 10), (cu(B2, 'c.G.gid'), cu(A, 'c.G.joined')))
+    if B2.locator('.scrim [data-act=close]').count(): B2.locator('.scrim [data-act=close]').first.click()
+    play([A, B2], 6); same('in the rematch', A, B2)
     check('no page errors', not errs, errs[:4])
     A.context.close(); B2.context.close()
 
@@ -253,14 +263,80 @@ def t_oldsave(browser):
     check('no page errors', not errs, errs[:4])
     A.context.close()
 
-TESTS = {'online': t_online, 'alerts': t_alerts, 'seat': t_seat, 'onephone': t_onephone, 'upgrade': t_upgrade, 'bot': t_bot, 'oldsave': t_oldsave}
+# ---- sound: real ggwave chirps fed to a fake microphone (Chrome's fake capture device plays a WAV) ----
+def wav_write(path, samples, rate=48000):
+    data = b''.join(struct.pack('<h', max(-32767, min(32767, int(v * 32767)))) for v in samples)
+    with open(path, 'wb') as f:
+        f.write(b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate * 2, 2, 16) + b'data' + struct.pack('<I', len(data)) + data)
+def chirp_wav(pg, texts, path, proto):
+    out = []
+    for t in texts:
+        f = pg.evaluate("""async ([t,proto]) => { const gg=await ggwave_factory(); const p=gg.getDefaultParameters(); p.sampleRateInp=48000; p.sampleRateOut=48000;
+          const inst=gg.init(p); const w=gg.encode(inst,t,gg.ProtocolId[proto],50); return Array.from(new Float32Array(w.buffer.slice(w.byteOffset,w.byteOffset+w.byteLength))); }""", [t, proto])
+        out += [0.0] * 24000 + f
+    out += [0.0] * 48000
+    wav_write(path, out)
+def snd_phone(pw, d, wav, name, errs):
+    args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + wav, '--autoplay-policy=no-user-gesture-required']
+    ctx = pw.chromium.launch_persistent_context(d, channel='chrome', headless=True, viewport={'width': 390, 'height': 844}, args=args, service_workers='block', permissions=['microphone'])
+    ctx.add_init_script(INIT)
+    pg = ctx.pages[0] if ctx.pages else ctx.new_page()
+    pg.on('pageerror', lambda e: errs.append(name + ' PAGEERROR ' + str(e)[:300]))
+    pg.on('console', lambda m: m.type == 'error' and errs.append(name + ': ' + m.text[:200]))
+    return ctx, pg
+def sent_settled(pg, n):
+    pg.wait_for_function('() => (window.__sndLog||[]).length >= %d && !window.__CU.SND.sending && !window.__CU.SND.queued' % n, timeout=30000)
+def t_sound(pw, proto='GGWAVE_PROTOCOL_ULTRASOUND_FAST'):
+    errs = []; tmp = tempfile.mkdtemp(prefix='cu-snd-'); dA, dB = os.path.join(tmp, 'A'), os.path.join(tmp, 'B')
+    silence = os.path.join(tmp, 'silence.wav'); wav_write(silence, [0.0] * 48000)
+    ctx, A = snd_phone(pw, dA, silence, 'sndA', errs); A.goto(URL); A.fill('#myname', 'Ann')
+    A.evaluate('(p) => window.__CU.SND.setOpt("proto", p)', proto)
+    A.click('[data-act=hostsnd]')
+    A.wait_for_function('() => window.__CU.G && window.__CU.SND.started', timeout=15000)
+    if A.locator('.scrim [data-act=close]').count(): A.locator('.scrim [data-act=close]').first.click()
+    check('sound: host shows the sound banner', A.locator('.bar2').count() >= 1)
+    while move_once(A): time.sleep(0.05)
+    nA = moves(A)
+    sent_settled(A, 2 if nA else 1)
+    texts = A.evaluate('() => window.__sndLog'); hA = shash(A)
+    check('sound: host chirped the invite and its moves', any(t.startswith('N') for t in texts) and sum(t.count('\nM') + t.startswith('M') for t in texts) >= nA, texts)
+    wav = os.path.join(tmp, 'toB.wav'); chirp_wav(A, texts, wav, proto); ctx.close()
+    ctx, B = snd_phone(pw, dB, wav, 'sndB', errs); B.goto(URL); B.fill('#myname', 'Ben')
+    B.evaluate('(p) => window.__CU.SND.setOpt("proto", p)', proto)
+    B.click('[data-act=joinsnd]')
+    check('sound: listening sheet shows', wait(lambda: B.locator('[data-act=joinsndcancel]').count() == 1, 10))
+    try: B.wait_for_function('() => window.__CU.G && window.__CU.G.moves.length >= %d' % nA, timeout=90000); got = True
+    except Exception: got = False
+    check('sound: guest joins by sound and gets every move (%s)' % proto, got and shash(B) == hA, (moves(B), B.evaluate('() => window.__CU.SND.diag()')))
+    if not got: ctx.close(); return False
+    if B.locator('.scrim [data-act=close]').count(): B.locator('.scrim [data-act=close]').first.click()
+    check('sound: guest moves', move_once(B))
+    nB = moves(B)
+    sent_settled(B, 1)
+    btexts = B.evaluate('() => window.__sndLog'); hB = shash(B)
+    check('sound: resend-by-sound button shown', B.locator('[data-act=qresend]').count() >= 1)
+    wav2 = os.path.join(tmp, 'toA.wav'); chirp_wav(B, btexts, wav2, proto); ctx.close()
+    ctx, A = snd_phone(pw, dA, wav2, 'sndA2', errs); A.goto(URL)
+    A.wait_for_function('() => window.__CU.G', timeout=8000)
+    A.locator('[data-act=soundon]').first.click()
+    try: A.wait_for_function('() => window.__CU.G.moves.length >= %d' % nB, timeout=60000); ok = True
+    except Exception: ok = False
+    check('sound: host hears the guest join and move', ok and shash(A) == hB, (moves(A), A.evaluate('() => window.__CU.SND.diag()')))
+    check('sound: host learned the guest name by sound', cu(A, 'c.G.names.B') == 'Ben', cu(A, 'c.G.names'))
+    check('sound: no page errors', not errs, errs[:4])
+    ctx.close(); shutil.rmtree(tmp, ignore_errors=True)
+    return ok
+
+TESTS = {'online': t_online, 'alerts': t_alerts, 'seat': t_seat, 'onephone': t_onephone, 'upgrade': t_upgrade, 'bot': t_bot, 'oldsave': t_oldsave, 'sound': None}
 if __name__ == '__main__':
     pick = sys.argv[1:] or list(TESTS)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True)
         for k in pick:
             print('--', k); t0 = time.time()
-            try: TESTS[k](browser)
+            try:
+                if k == 'sound': t_sound(pw) or t_sound(pw, 'GGWAVE_PROTOCOL_AUDIBLE_FAST')
+                else: TESTS[k](browser)
             except Exception as e: check(k + ' ran without crashing', False, repr(e)[:400])
             print('   (%.1fs)' % (time.time() - t0))
         browser.close()

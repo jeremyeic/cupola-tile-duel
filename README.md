@@ -34,5 +34,7 @@ The page is built from `src/cupola.src.html` by `python3 build.py` (writes index
 
 Tests (Playwright with Chrome for the browser ones):
 - `python3 tests/run_engine.py`: the rules engine, headless in macOS `jsc` (no Node). Bot games, random play, illegal moves, old saves.
-- `tests/e2e.py`: two or three simulated phones against `tests/mock_relay.py` (a local stand-in for the relay): online play, take-backs, reloads, alert links, turn alerts, taking over a seat, one-phone mode, moving a game to two phones, a whole game against the computer, importing old saves. `tests/e2e.py online seat` runs some.
+- `tests/e2e.py`: two or three simulated phones against `tests/mock_relay.py` (a local stand-in for the relay): online play, take-backs, reloads, alert links, turn alerts, rematch, taking over a seat, one-phone mode, moving a game to two phones, a whole game against the computer, importing old saves, and sound play with real chirps fed to a fake microphone. `tests/e2e.py online seat` runs some.
+- `tests/taps.py`: whole games played only by tapping random controls on screen, in Chrome and WebKit (Safari's engine), against the computer and pass and play. Catches dead ends. Slow (several minutes a game).
+- `tests/upgrade.py`: a phone with the old version installed (its offline cache and saves) gets this build: new page on the first reload, offline files cached, opens offline, old games open.
 - `tests/live_net.py`: two simulated phones through the real relay.
