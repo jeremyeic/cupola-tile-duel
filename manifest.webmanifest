@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Cupola Tile Duel",
   "short_name": "Cupola",
-  "description": "A two-player tile-drafting duel. Play against the computer, pass one phone, or play on two phones by sound with no internet.",
+  "description": "A two-player tile-drafting duel. Play the computer, pass one phone, or play on two phones online or by sound.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

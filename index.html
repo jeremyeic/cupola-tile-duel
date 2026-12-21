@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="build" content="20261221-0808-c1d3cfa5">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cupola Tile Duel</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1834,30 +1835,46 @@ const Snd = (() => {
   };
 })();
 
-// ---------- internet link: ntfy.sh relay (standalone version) ----------
+// ---------- internet link: the game relay (Games/relay/worker.js, a small Cloudflare Worker) ----------
+// POST a move to send it, a WebSocket to receive: the relay replays everything it holds for the game on connect, then
+// live messages. (ntfy.sh, used until December 2026, now refuses posts from web pages.)
 const Net = (() => {
-  let es = null, topic = null, gidCur = null, status = 'off', onText = () => {}, onChange = () => {};
+  const BASE = (typeof self !== 'undefined' && self.__RELAY) || 'https://game-relay.jeremyeichhorn.workers.dev';
+  const WSBASE = BASE.replace(/^http/, 'ws');
+  let ws = null, topic = null, gidCur = null, status = 'off', onText = () => {}, onChange = () => {}, lastId = 0, tries = 0, timer = 0;
   const seen = new Set(), mine = new Set(), logList = [];
   const h4 = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return h.toString(36).slice(-4); };
-  const topicOf = g => 'cupola-duel-' + g + '-' + h4('cupola' + g);
+  const topicOf = g => 'cupola-' + g + '-' + h4('cupola' + g);
+  const shown = () => document.visibilityState !== 'hidden';
   function log(kind, text) { logList.unshift({ t: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }), kind, text: 'Internet: ' + text }); logList.length = Math.min(logList.length, 30); }
   function set(st) { if (status !== st) { status = st; onChange(); } }
   function connect(g) {
-    if (gidCur === g && es) return;
-    close(); gidCur = g; topic = topicOf(g); set('connecting');
-    try { es = new EventSource('https://ntfy.sh/' + topic + '/sse?since=all'); } catch (e) { set('error'); return; }
-    es.addEventListener('open', () => set('live'));
-    es.onopen = () => set('live');
-    es.onmessage = e => {
-      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.event && m.event !== 'message') { set('live'); return; }
-      if (!m.message || seen.has(m.id)) return;
-      seen.add(m.id); set('live');
+    if (gidCur === g && (ws || timer)) return;
+    close(); gidCur = g; topic = topicOf(g); lastId = 0; tries = 0; open();
+  }
+  function open() {
+    clearTimeout(timer); timer = 0;
+    if (!gidCur || ws) return;
+    set('connecting');
+    let s; try { s = new WebSocket(WSBASE + '/' + topic + '/ws?since=' + (lastId || 'all')); } catch (e) { later(); return; }
+    ws = s;
+    s.onopen = () => { if (ws !== s) return; tries = 0; set('live'); };
+    s.onmessage = e => {
+      if (ws !== s) return;
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }      // 'pong'
+      if (typeof m.message !== 'string') return;
+      if (m.id) { if (m.id > lastId) lastId = m.id; const k = gidCur + ':' + m.id; if (seen.has(k)) return; seen.add(k); }
       String(m.message).split('\n').map(s => s.trim()).filter(Boolean).forEach(t => { if (mine.has(t)) return; log('in', t); onText(t, 'net'); });
     };
-    es.onerror = () => set(navigator.onLine === false ? 'offline' : 'reconnecting');
+    s.onclose = () => { if (ws !== s) return; ws = null; if (!gidCur) return; set(navigator.onLine === false ? 'offline' : 'reconnecting'); later(); };
+    s.onerror = () => {};
   }
-  function close() { if (es) { try { es.close(); } catch (e) {} } es = null; gidCur = null; topic = null; set('off'); }
+  // reconnect with backoff (1 s, 2 s, 4 s ... 30 s); showing the page or coming back online reconnects at once
+  function later() { clearTimeout(timer); timer = 0; if (!gidCur || ws || !shown() || navigator.onLine === false) return; timer = setTimeout(open, Math.min(30000, 1000 * 2 ** tries++)); }
+  function close() { clearTimeout(timer); timer = 0; const s = ws; ws = null; if (s) { try { s.close(); } catch (e) {} } gidCur = null; topic = null; set('off'); }
+  addEventListener('online', () => { tries = 0; later(); });
+  document.addEventListener('visibilitychange', () => { if (shown()) { tries = 0; if (!ws) later(); } });
+  setInterval(() => { if (ws && ws.readyState === 1) try { ws.send('ping'); } catch (e) {} }, 25000);
   async function send(texts) {
     if (!topic || !texts.length) return false;
     texts.forEach(t => mine.add(t));
@@ -1867,17 +1884,25 @@ const Net = (() => {
     let ok = true;
     for (const b of bodies) {
       let done = false;
-      for (let tries = 0; tries < 2 && !done; tries++) {
-        try { const r = await fetch('https://ntfy.sh/' + topic, { method: 'POST', body: b }); done = r.ok; if (!r.ok) log('err', 'send refused (' + r.status + ')'); }
+      for (let tries = 0; tries < 3 && !done; tries++) {
+        try { const r = await fetch(BASE + '/' + topic, { method: 'POST', body: b }); done = r.ok; if (!r.ok) log('err', 'send refused (' + r.status + ')'); }
         catch (e) { log('err', 'send failed, no connection?'); }
-        if (!done && tries === 0) await new Promise(r => setTimeout(r, 1200));
+        if (!done && tries < 2) await new Promise(r => setTimeout(r, 1500 * (tries + 1)));
       }
       if (done) log('out', b.replace(/\n/g, ' · ')); else ok = false;
     }
     onChange();
     return ok;
   }
-  return { connect, close, send, log: logList, get status() { return status; }, get gid() { return gidCur; }, set onText(f) { onText = f; }, set onChange(f) { onChange = f; } };
+  // Turn alerts: ntfy.sh refuses posts from web pages, so the relay passes them on (POST /alert, ntfy's JSON shape).
+  async function alert(o) {
+    for (let k = 0; k < 2; k++) {
+      try { const r = await fetch(BASE + '/alert', { method: 'POST', body: JSON.stringify(o) }); if (r.ok) return true; if (r.status === 400 || r.status === 403) return false; } catch (e) {}
+      await new Promise(r => setTimeout(r, 3000));
+    }
+    return false;
+  }
+  return { connect, close, send, alert, log: logList, BASE, get status() { return status; }, get gid() { return gidCur; }, set onText(f) { onText = f; }, set onChange(f) { onChange = f; } };
 })();
 
 // ---------- two-phone link: one protocol for sound and internet ----------
@@ -2200,7 +2225,6 @@ if (window.claude && window.claude.use) { $('#netUi').classList.add('hidden'); }
 // ---------- turn alerts (ntfy app) ----------
 // Each phone has a private ntfy topic. Over the internet link it tells the other phone that topic;
 // when the other phone hands the turn over, it posts "Your turn" there, so the ntfy app shows a notification.
-const ALERT_HOST = 'https://ntfy.sh/';
 const RE_A = /^A([0-9a-z]{5})([01])([0-9a-z]{16}|-)$/;
 const alertId = () => ls.get('cupola.alert') || '';
 const msgA = () => 'A' + SL.gid + SL.seat + (alertId() || '-');
@@ -2212,10 +2236,10 @@ function gameLink(forSeat) {
   if (!SL.gid) return location.origin + location.pathname;
   return location.origin + location.pathname + '?' + new URLSearchParams({ g: SL.gid, s: String(forSeat), t: SL.tab, h: (forSeat === SL.seat ? SL.host : !SL.host) ? '1' : '0', a: cleanName(SL.names[0] || ''), b: cleanName(SL.names[1] || '') });
 }
-function alertUrl(topic, title, click) { return ALERT_HOST + topic + '?' + new URLSearchParams({ title, tags: 'game_die', priority: '4', click: click || location.origin + location.pathname }); }
+function alertBody(topic, title, message, click) { return { topic, title, message, tags: ['game_die'], priority: 4, click: click || location.origin + location.pathname }; }
 function postAlert(text) {
   if (!SL.oppAlert || SL.oppAlert === '-') return;
-  fetch(alertUrl('cupola-' + SL.oppAlert, 'Cupola', gameLink(1 - SL.seat)), { method: 'POST', body: text }).catch(() => {});
+  Net.alert(alertBody('cupola-' + SL.oppAlert, 'Cupola', text, gameLink(1 - SL.seat)));
 }
 function alertSheet() {
   let id = alertId();
@@ -2233,7 +2257,7 @@ function alertSheet() {
   v.onclick = async e => {
     const o = e.target.closest('[data-o]'); if (!o) return; const k = o.dataset.o;
     if (k === 'copy') { try { await navigator.clipboard.writeText(topic); toast('Copied'); } catch (err) { toast(topic); } }
-    else if (k === 'test') fetch(alertUrl(topic, 'Cupola'), { method: 'POST', body: 'Test: turn alerts are working.' }).then(r => toast(r.ok ? 'Test sent. A notification should arrive.' : 'Could not reach ntfy.')).catch(() => toast('Could not reach ntfy.'));
+    else if (k === 'test') Net.alert(alertBody(topic, 'Cupola', 'Test: turn alerts are working.')).then(ok => toast(ok ? 'Test sent. A notification should arrive.' : 'Could not send the alert. Check the internet.'));
     else if (k === 'off') { ls.del('cupola.alert'); sendAlertTopic(); alertLabel(); closeSheet(); toast('Turn alerts off'); }
     else if (k === 'x') closeSheet();
   };
