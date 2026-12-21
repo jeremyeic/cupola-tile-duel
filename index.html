@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261221-0808-c1d3cfa5">
+<meta name="build" content="20261221-0812-82d89194">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cupola Tile Duel</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -331,6 +331,7 @@ details.sset summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:
 
 <script src="https://cdn.jsdelivr.net/npm/ggwave@0.4.0/ggwave.js" integrity="sha384-Z08g0if/ofBBnqD1tu9zVGV6b7eQlOKZ8isQ5WYoAFKD7hfw94w6HUbaXk8lgioE" crossorigin="anonymous"></script>
 <script>
+/*@@ENGINE-BEGIN@@*/
 const Engine = (() => {
   const J = 'J', S = 'S';
   const COLOR_NAMES = ['Cobalt', 'Saffron', 'Coral', 'Onyx', 'Jade'];
@@ -819,6 +820,7 @@ const Engine = (() => {
     newGame, apply, botAction, lineOk, tileQueue, chipLines, chipSetOk, tileHasWork, moonColors, moonCount, chipOpen, tilesLeft, canAct, tabletScore, clone };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
+/*@@ENGINE-END@@*/
 
 </script>
 <script>
