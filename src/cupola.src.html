@@ -1746,7 +1746,9 @@ function renderLayer(){
   if(ui.invite && !ui.home) h+=`<div class="toast" style="bottom:150px"><div class="tx"><div><b>New game invite</b><div>${esc(ui.invite.name)} started a new game (code <span class="code">${ui.invite.gid}</span>).</div></div></div><div class="actions" style="grid-template-columns:1fr 1fr"><button class="btn main" data-act="invjoin">Join it</button><button class="btn alt" data-act="invno">Not now</button></div></div>`;
   if(ui.recap && prefs.recap && !ui.sheet && S && !ui.home && !(S.phase==='over' && ui.overSeen!==S._v)) h+=recapHTML(ui.recap).replace('class="recap"',`class="recap ${ui.shown.recap===ui.recap?'still':''}"`);
   const covered=!!(ui.sheet || (S && !ui.home && S.phase==='over' && ui.overSeen!==S._v));
-  if(ui.toastQ.length) h+=`<div class="toast ${covered?'top':''} ${ui.shown.toast===ui.toastQ[0]?'still':''}" role="status"><div class="tx">${emblem(34)}<div><b>${ui.toastQ[0].t}</b><div>${ui.toastQ[0].p}</div></div><button class="pill" data-act="toastok">Got it</button></div></div>`;
+  if(S && S.phase==='over') ui.toastQ=ui.toastQ.filter(t=>!t.tip);           // tips are no use once the game is over
+  const tipWaits=ui.toastQ.length && ui.toastQ[0].tip && (covered || ui.home);   // a tip waits until the sheet is closed
+  if(ui.toastQ.length && !tipWaits) h+=`<div class="toast ${covered?'top':''} ${ui.shown.toast===ui.toastQ[0]?'still':''}" role="status"><div class="tx">${emblem(34)}<div><b>${ui.toastQ[0].t}</b><div>${ui.toastQ[0].p}</div></div><button class="pill" data-act="toastok">Got it</button></div></div>`;
   L.innerHTML=h;
   ui.shown={sheet:ui.sheet, toast:ui.toastQ[0], recap:ui.recap};
   armWalk();
@@ -2044,7 +2046,7 @@ const TIPS = {
   chip:['Bonus chips','Each player takes exactly 2 chips a round. At round end 2 chips of a line’s colour, or any 3, stand in for each missing tile.'],
   draw:['Hidden plates','You paid 1 point. Draw more for 1 point each, or keep one: the others go back under the pile.']
 };
-function tip(k){ if(!prefs.coach || prefs.seen[k] || !TIPS[k] || quiet()) return; prefs.seen[k]=1; savePrefs(); ui.toastQ.push({t:TIPS[k][0],p:TIPS[k][1]}); }
+function tip(k){ if(!prefs.coach || prefs.seen[k] || !TIPS[k] || quiet()) return; prefs.seen[k]=1; savePrefs(); ui.toastQ.push({t:TIPS[k][0],p:TIPS[k][1],tip:true}); }
 function tipsFor(B,N){
   const l=N.last; if(!l || N._undo!==undefined) return;
   if(l.t==='plate' && N.phase==='play' && B.phase==='play') tip('plates');

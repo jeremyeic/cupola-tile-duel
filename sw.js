@@ -1,5 +1,5 @@
 // Cupola service worker. Pages: network first (so updates arrive), everything else: cache first.
-const CACHE = 'cupola-20261221-0845-50a66091';
+const CACHE = 'cupola-20261221-0928-3031b6a3';
 const LIB = 'https://cdn.jsdelivr.net/npm/ggwave@0.4.0/ggwave.js';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
