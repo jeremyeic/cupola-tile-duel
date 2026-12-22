@@ -30,7 +30,8 @@ PICK = """(seed) => {
   const scrims = document.querySelectorAll('#layer .scrim'), front = scrims[scrims.length - 1] || document;   // a sheet is open: tap inside it
   const cands = [...front.querySelectorAll('[data-act]')].concat(front === document ? [] : [front]).filter(e => ok.has(e.dataset.act) && !e.disabled &&
      !e.closest('[disabled]') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
-  const w = cands.map(e => rare[e.dataset.act] ?? 1);
+  const picked = !!document.querySelector('[data-act=tchip].sel');      // chips that finish nothing: a person soon puts them back
+  const w = cands.map(e => picked && e.dataset.act === 'cancel' ? 1.5 : rare[e.dataset.act] ?? 1);
   let tot = w.reduce((a, b) => a + b, 0); if (!tot) return null;
   let x = rnd() * tot, i = 0; while (i < w.length - 1 && (x -= w[i]) > 0) i++;
   const e = cands[i];
@@ -39,6 +40,20 @@ PICK = """(seed) => {
   const top = document.elementFromPoint(cx, cy);
   return {act: e.dataset.act, x: cx, y: cy, hit: !!top && (top === e || e.contains(top)), n: cands.length};
 }""" % (repr(GAME).replace("'", '"'), str(RARE).replace("'", '"'))
+
+# Random taps can go hundreds without a move (an order sheet reset again and again, chips that finish nothing), so a game
+# only counts as stuck when a player who means it can't move either: these, first come first, always with real taps.
+SURE = ['toastok', 'recapok', 'roundok', 'wskip', 'ook', 'opick', 'tline', 'tcell', 'place', 'takechip', 'slot', 'line', 'keep', 'tdone', 'cancel', 'close', 'sun', 'moon', 'chip', 'disp', 'drawn', 'draw']
+NEXT = """([sure, skip]) => {
+  const scrims = document.querySelectorAll('#layer .scrim'), front = scrims[scrims.length - 1] || document;
+  const free = e => !e.disabled && !e.closest('[disabled]') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  for (const act of sure) {
+    const es = [...front.querySelectorAll('[data-act=' + act + ']')].filter(free); if (!es.length) continue;
+    const e = es[skip % es.length]; e.scrollIntoView({block: 'center', inline: 'center'});
+    const b = e.getBoundingClientRect(); return {act, x: b.left + b.width / 2, y: b.top + b.height / 2};
+  }
+  return null;
+}"""
 
 # a player waits for the page to stop scrolling before the next tap
 SETTLE = """async () => { let y = -1, same = 0; for (let i = 0; i < 40 && same < 2; i++) {
@@ -77,7 +92,15 @@ def run(pw, which, mode, seed):
         del hist[:-30]
         if s and s['m'] != last_moves: last_moves, last_change = s['m'], taps
         if taps - last_change > 400:
-            stalled = {'state': s, 'visible': pg.evaluate("() => [...document.querySelectorAll('[data-act]')].filter(e=>e.getClientRects().length).map(e=>e.dataset.act).join(' ')"),
+            m0, tried = pg.evaluate("() => window.__CU.G.moves.length"), []
+            for k in range(60):                      # one deliberate move
+                p = pg.evaluate(NEXT, [SURE, k // 6])
+                if not p: pg.wait_for_timeout(200); continue
+                tried.append(p['act']); pg.mouse.click(p['x'], p['y']); pg.wait_for_timeout(60); pg.evaluate(SETTLE)
+                if pg.evaluate("() => window.__CU.G.moves.length") > m0: break
+            if pg.evaluate("() => window.__CU.G.moves.length") > m0:
+                print('     after 400 random taps without a move, a deliberate one took %d: %s' % (len(tried), ' '.join(tried))); last_change = taps; continue
+            stalled = {'tried': ' '.join(tried), 'state': s, 'visible': pg.evaluate("() => [...document.querySelectorAll('[data-act]')].filter(e=>e.getClientRects().length).map(e=>e.dataset.act).join(' ')"),
                        'ui': pg.evaluate("() => { const u = window.__CU.ui; return JSON.stringify({sheet: u.sheet, sel: u.sel, hint: u.hint, home: u.home}).slice(0, 400); }"),
                        'layer': pg.evaluate("() => document.querySelector('#layer').innerHTML.replace(/<svg[\\s\\S]*?<\\/svg>/g,'').slice(0, 700)"),
                        'cur': pg.evaluate("() => { const c = window.__CU; return {cur: c.S.cur, can: c.canAct(), view: c.viewSeat && c.viewSeat()}; }")}
