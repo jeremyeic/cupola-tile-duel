@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cupola">
-<meta name="build" content="20261222-0536-7eb41443">
+<meta name="build" content="20261229-0100-c3ab1cd8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -27,6 +27,8 @@ COLOUR and TYPE: lapis night ground, gold leaf (seat A) and pale azure (seat B),
   tile colours each with its own symbol (cobalt circle, saffron diamond, coral triangle, onyx square, jade sparkle).
   Marcellus for titles and numbers, DM Sans for text.
 LAYOUT: one phone-first column (max 600px): rival strip, last move, market, plates, your dome, coach, action panel, turn bar.
+  Big screens (from 760 wide): the rival strip beside the last move and bigger tiles; held sideways from 900 wide, the
+  market and plates beside your dome; the home screen in two columns from 900. An iPhone Duo's clock corner is kept clear.
 */
 :root{color-scheme:dark;
 --bg:#070b26;--bg2:#0d1440;--panel:#121a4e;--panel2:#18215e;--line:rgba(233,196,106,.22);
@@ -45,7 +47,11 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 html,body,*{touch-action:manipulation}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
 button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.wrap{max-width:600px;margin:0 auto;padding:0 10px 112px;position:relative;z-index:1}
+.wrap{max-width:var(--wrapw);margin:0 auto;padding:0 10px 112px;position:relative;z-index:1}
+/* Pocket Table on an iPhone Duo: the clock and wifi sit in the top right corner, --sbox-r wide and --sbox-h tall
+   (0 everywhere else; games-ios/docs/LAYOUT.md). --cr is how far the right edge of the page's content reaches into it.
+   Both are on body, so body.table's own --wrapw counts too. */
+body{--wrapw:600px;--cr:max(0px,calc(var(--sbox-r,0px) - max(0px,(100vw - var(--wrapw)) / 2) - 10px))}
 h1,h2,h3,.ff{font-family:Marcellus,Georgia,serif;font-weight:400;letter-spacing:.01em}
 .sc{font-family:"Marcellus SC",Marcellus,Georgia,serif}
 .ic{width:1.15em;height:1.15em;vertical-align:-.22em;flex:none}
@@ -53,6 +59,7 @@ h1,h2,h3,.ff{font-family:Marcellus,Georgia,serif;font-weight:400;letter-spacing:
 .rule{height:1px;background:linear-gradient(90deg,transparent,var(--gold) 30%,var(--sea) 70%,transparent);opacity:.5;margin:0 -10px}
 /* top bar */
 .top{display:flex;align-items:center;gap:8px;padding:10px 0 6px;position:sticky;top:0;z-index:30;background:linear-gradient(var(--bg) calc(100% - 8px),transparent)}
+header.top,.head{padding-right:var(--cr)}.head{min-height:max(0px,calc(var(--sbox-h,0px) - 61px - env(safe-area-inset-top,0px)))}
 .top h1{font:400 20px "Marcellus SC",Marcellus,serif;margin:0;flex:1;min-width:0;line-height:1.1;color:var(--gold2);letter-spacing:.08em}
 .top h1 small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 13px "DM Sans";color:var(--dim);letter-spacing:0}
 .iconbtn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(233,196,106,.07);box-shadow:inset 0 0 0 1px var(--line);flex:none}
@@ -221,18 +228,20 @@ button.pm{cursor:pointer}
 .tabc b{color:var(--gold2);font-weight:700}
 /* turn bar */
 .turnbar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 35%);display:flex;justify-content:center}
-.turnbar .in{max-width:600px;width:100%;display:flex;gap:6px;align-items:center;background:#111852;border-radius:16px;padding:6px 6px 6px 14px;box-shadow:inset 0 0 0 1.5px var(--line),0 6px 20px rgba(0,0,0,.5)}
+.turnbar .in{max-width:var(--tbw,600px);width:100%;display:flex;gap:6px;align-items:center;background:#111852;border-radius:16px;padding:6px 6px 6px 14px;box-shadow:inset 0 0 0 1.5px var(--line),0 6px 20px rgba(0,0,0,.5)}
 .turnbar .msg{flex:1;font-weight:700;font-size:15px;line-height:1.2;min-width:0}
 .turnbar .msg small{display:block;font-weight:500;color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{min-height:44px;padding:0 14px;border-radius:12px;background:var(--gold);color:#2b1d07;font:800 14px "DM Sans";white-space:nowrap;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .pill.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
 .pill .ic{width:20px;height:20px}
 /* sheets & modals */
-.scrim{position:fixed;inset:0;z-index:60;background:rgba(3,5,20,.68);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
-.scrim.center{align-items:center;padding:12px}
+.scrim{position:fixed;inset:0;z-index:60;background:rgba(3,5,20,.68);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s;
+ --scr:max(0px,calc(var(--sbox-r,0px) - max(0px,(100vw - 600px) / 2)));--spt:min(var(--sbox-h,0px),calc(var(--scr) * 999));padding-top:var(--spt)}
+.scrim.center{align-items:center;padding:12px;
+ --scr:max(0px,calc(var(--sbox-r,0px) - max(12px,(100vw - 460px) / 2)));--spt:max(12px,min(var(--sbox-h,0px),calc(var(--scr) * 999)));padding-top:var(--spt)}
 @keyframes fade{from{opacity:0}}
-.sheet{width:100%;max-width:600px;max-height:88vh;overflow:auto;background:linear-gradient(180deg,#1a2366,#10174d);color:var(--ink);border-radius:20px 20px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));animation:up .28s cubic-bezier(.2,.9,.3,1.1);box-shadow:0 -10px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(233,196,106,.45)}
-.scrim.center .sheet{border-radius:20px;max-width:460px;box-shadow:0 10px 40px rgba(0,0,0,.6),inset 0 0 0 1.5px rgba(233,196,106,.35)}
+.sheet{width:100%;max-width:600px;max-height:min(88vh,calc(100vh - var(--spt,0px)));overflow:auto;background:linear-gradient(180deg,#1a2366,#10174d);color:var(--ink);border-radius:20px 20px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));animation:up .28s cubic-bezier(.2,.9,.3,1.1);box-shadow:0 -10px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(233,196,106,.45)}
+.scrim.center .sheet{border-radius:20px;max-width:460px;max-height:min(88vh,calc(100vh - var(--spt,12px) - 12px));box-shadow:0 10px 40px rgba(0,0,0,.6),inset 0 0 0 1.5px rgba(233,196,106,.35)}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 .sheet h2{margin:0 0 4px;font-size:25px;line-height:1.15;padding-right:48px;color:var(--gold2)}
 .sheet h3{margin:16px 0 6px;font-size:17px;color:var(--sea2)}
@@ -343,10 +352,10 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:36px}
 .spark{position:fixed;width:8px;height:8px;border-radius:50%;background:var(--c,var(--gold));box-shadow:0 0 10px var(--c,var(--gold));animation:spark .9s ease-out forwards}
 @keyframes spark{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:70;width:min(560px,calc(100% - 24px));background:#111852;color:var(--ink);border-radius:16px;padding:12px 14px;animation:toastin .3s;font-size:15px;box-shadow:inset 0 0 0 1.5px var(--gold),0 10px 30px rgba(0,0,0,.6)}
-.toast.top{bottom:auto;top:calc(10px + env(safe-area-inset-top));z-index:95}
+.toast.top{bottom:auto;top:calc(10px + env(safe-area-inset-top));z-index:95;left:calc(50% - var(--sbox-r,0px) / 2);width:min(560px,calc(100% - 24px - var(--sbox-r,0px)))}
 .toast b{color:var(--gold2);font-family:Marcellus,serif;font-weight:400;font-size:17px}
 .toast .tx{display:flex;gap:10px;align-items:flex-start}.toast .tx>div{flex:1}.toast button{flex:none}
-.recap{position:fixed;left:50%;transform:translateX(-50%);top:66px;z-index:72;width:min(560px,calc(100% - 20px));background:#111852;color:var(--ink);border-radius:18px;padding:12px 14px;box-shadow:0 14px 40px rgba(0,0,0,.65),inset 0 0 0 2px var(--gold);animation:recapIn .45s cubic-bezier(.2,1.2,.4,1);cursor:pointer;text-align:left;max-height:70vh;overflow:auto}
+.recap{position:fixed;left:50%;transform:translateX(-50%);--rr:calc(var(--sbox-r,0px) - max(10px,(100vw - 560px) / 2));top:max(66px,calc(min(var(--sbox-h,0px),calc(var(--rr) * 999)) + 6px));z-index:72;width:min(560px,calc(100% - 20px));background:#111852;color:var(--ink);border-radius:18px;padding:12px 14px;box-shadow:0 14px 40px rgba(0,0,0,.65),inset 0 0 0 2px var(--gold);animation:recapIn .45s cubic-bezier(.2,1.2,.4,1);cursor:pointer;text-align:left;max-height:70vh;overflow:auto}
 @keyframes recapIn{from{transform:translate(-50%,-30px) scale(.9);opacity:0}}
 .rtitle{font:800 13px "DM Sans";color:var(--gold);letter-spacing:.1em;text-transform:uppercase}
 .rhead{font-size:15px;line-height:1.3;margin:3px 0;color:var(--dim)}.rhead b{color:var(--ink)}
@@ -368,8 +377,32 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:36px}
 @media (min-width:640px){.myboard{--u:30px}}
 /* table device: the market and both domes, side by side when there's room */
 body.table .tboards .myboard{opacity:.86}body.table .tboards #myboard{opacity:1;box-shadow:inset 0 0 0 2.5px var(--gold)}
-@media (min-width:700px){body.table .wrap,body.table .turnbar .in{max-width:960px}body.table .tboards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}body.table .myboard{--u:clamp(22px,3.1vw,34px)}}
-@media (min-width:980px) and (orientation:landscape){body.table .wrap{max-width:1240px}body.table .tgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start}body.table .tmain{grid-area:1/1}body.table .tmore{grid-area:2/1}body.table .tboards{grid-area:1/2/3/3;grid-template-columns:minmax(0,1fr)}body.table .myboard{--u:30px}}
+@media (min-width:700px){body.table{--wrapw:960px}body.table .turnbar .in{max-width:960px}body.table .tboards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}body.table .myboard{--u:clamp(22px,3.1vw,34px)}}
+@media (min-width:980px) and (orientation:landscape){body.table{--wrapw:1240px}body.table .tgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start}body.table .tmain{grid-area:1/1}body.table .tmore{grid-area:2/1}body.table .tboards{grid-area:1/2/3/3;grid-template-columns:minmax(0,1fr)}body.table .myboard{--u:30px}}
+/* big screens (an open iPhone Duo, iPads, computers). From 760 wide: the rival's strip beside the last move, bigger
+   tiles. Held upright: one wider column. Held sideways from 900: the market and plates beside your own dome (sized
+   from --bu, the dome's tile size: the dome is 13.5 tiles + 56px wide and 8.1 tiles + 93px tall; the market is about 6
+   of its tiles + 228px wide), the scoring tablets under the plates. */
+@media (min-width:760px){
+ body:not(.table) .hrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px;align-items:stretch}
+ body:not(.table) .hrow>:only-child{grid-column:1/-1}}
+@media (min-width:760px) and (orientation:portrait){body{--wrapw:820px;--tbw:800px}body:not(.table) .pg{--bu:44px;--mu:44px;--pu:34px}}
+@media (min-width:1000px) and (orientation:portrait){body{--wrapw:960px;--tbw:940px}body:not(.table) .pg{--bu:48px}}
+@media (min-width:900px) and (orientation:landscape){body{--wrapw:1240px;--tbw:920px;--umax:44px}
+ body:not(.table) .pg{--bu:clamp(28px,min(calc((min(100vw,var(--wrapw)) - 20px) * .0385 - 4.1px),calc((100vh - 260px) / 8.1)),var(--umax));
+  --mu:clamp(30px,calc((min(100vw,var(--wrapw)) - 20px - 20px - var(--bu) * 13.5 - 58px - 228px) / 6),var(--umax));--pu:calc(var(--mu) * .78);
+  display:grid;grid-template-columns:minmax(0,1fr) calc(var(--bu) * 13.5 + 58px);grid-template-rows:auto 1fr;gap:0 20px;align-items:start}
+ body:not(.table) .pg-a{grid-column:1;grid-row:1}body:not(.table) .pg-b{grid-column:2;grid-row:1/span 2}body:not(.table) .pg-c{grid-column:1;grid-row:2}}
+@media (min-width:1300px) and (orientation:landscape){body{--wrapw:1360px;--tbw:1000px;--umax:52px}}
+body:not(.table) .pg .myboard{--u:var(--bu,min(26px,calc((100vw - 86px)/13.6)))}
+@media (min-width:640px){body:not(.table) .pg .myboard{--u:var(--bu,30px)}}
+body:not(.table) .pg .bigrow{--m:var(--mu,min(30px,calc((100vw - 64px)/11.5)))}body:not(.table) .pg .smalls{--m:var(--mu,min(30px,calc((100vw - 92px)/8.8)))}
+/* the home screen in two columns: the picture and your games left, the forms right */
+@media (min-width:760px) and (orientation:portrait){.home{max-width:640px;margin:0 auto}}
+@media (min-width:900px){
+ .home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:0 32px;align-items:start;max-width:1100px;margin:0 auto;padding-top:14px;
+  --hcr:max(0px,calc(var(--sbox-r,0px) - max(0px,(100vw - 1100px) / 2) - 10px))}
+ .home .hl{grid-column:1;grid-row:1}.home .hr{grid-column:2;grid-row:1/span 2;padding-right:var(--hcr)}.home .hg{grid-column:1;grid-row:2}.home .hb{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -1892,10 +1925,17 @@ const {seatI, seatW, opp} = P;
 const CN = E.COLOR_NAMES;
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BUILD = (document.querySelector('meta[name=build]')||{}).content || 'dev';
+// Pocket Table lists every game in progress on its home page: ?applist=1 only tells it, then stops (no connecting,
+// no sound, nothing written). On the website there's no app to tell.
+let tellTimer = 0;
+if (/[?&]applist=1/.test(location.search)) {
+  let gs = {}; try { gs = JSON.parse(localStorage.getItem('cupola.games') || '{}') || {}; } catch (_) {}
+  tellOngoing(gs); throw new Error('applist: the list is told, nothing else runs');
+}
 
 // ---------- prefs (this device only). Keys start "cupola."; values are JSON, but very old ones were plain text ----------
 const LS = {get(k,d){ try{ const v=localStorage.getItem('cupola.'+k); if(v==null) return d; try{ return JSON.parse(v); }catch(_){ return v; } }catch(e){ return d; } },
-            set(k,v){ try{ localStorage.setItem('cupola.'+k, JSON.stringify(v)); }catch(e){} }};
+            set(k,v){ try{ localStorage.setItem('cupola.'+k, JSON.stringify(v)); }catch(e){} if(k==='games') soonTell(); }};
 const oldAlert = (() => { const v=LS.get('alert',null); return typeof v==='string' && /^[0-9a-z]{16}$/.test(v) ? v : null; })();
 const prefs = Object.assign({coach:true, recap:true, flash:true, beep:LS.get('sound','on')!=='off', alerts:!!oldAlert, tab:'S', seen:{}}, LS.get('prefs',{}));
 const savePrefs = () => LS.set('prefs', prefs);
@@ -2054,9 +2094,9 @@ function render(prev){
   const top=`<header class="top"><button class="iconbtn" data-act="menu" aria-label="Menu">${ic('menu')}</button>
     <h1>CUPOLA<small>${sub} · ${modeLabel()}</small></h1>${syncHTML()}<button class="iconbtn" data-act="rules" aria-label="Rules">${ic('book')}</button></header><div class="rule"></div>`;
   document.body.classList.toggle('table',!!G.table);
-  if(G.table){ app.innerHTML = top + bannersHTML() + `<div class="tgrid"><div class="tmain">${tickerHTML()}${marketHTML()}${platesHTML(vs)}</div><div class="tboards">${[0,1].map(i=>boardHTML(i, S.phase==='over' || S.cur!==i)).join('')}</div><div class="tmore">${coachHTML()}${tabletsHTML()}</div></div>`; ui.fresh=[]; renderLayer(); runFx(prev); return; }
-  app.innerHTML = top + bannersHTML() + stripHTML(os) + tickerHTML() + marketHTML() + platesHTML(vs)
-    + boardHTML(seatI(vs), false) + coachHTML() + tabletsHTML();
+  if(G.table){ app.innerHTML = top + `<div class="head">${bannersHTML()}</div><div class="tgrid"><div class="tmain">${tickerHTML()}${marketHTML()}${platesHTML(vs)}</div><div class="tboards">${[0,1].map(i=>boardHTML(i, S.phase==='over' || S.cur!==i)).join('')}</div><div class="tmore">${coachHTML()}${tabletsHTML()}</div></div>`; ui.fresh=[]; renderLayer(); runFx(prev); return; }
+  app.innerHTML = top + `<div class="head">${bannersHTML()}<div class="hrow">${stripHTML(os)}${tickerHTML()}</div></div>`
+    + `<div class="pg"><div class="pg-a">${marketHTML()}${platesHTML(vs)}</div><div class="pg-b">${boardHTML(seatI(vs), false)}${coachHTML()}</div><div class="pg-c">${tabletsHTML()}</div></div>`;
   ui.fresh=[];
   renderLayer();
   runFx(prev);
@@ -2201,8 +2241,8 @@ function homeHTML(){
   const list=Object.values(games).filter(g=>g&&g.gid&&g.names).sort((a,b)=>(b.updated||0)-(a.updated||0));
   const snd=SND.available();
   const tab=prefs.tab||'S';
-  return `<div class="home">${NEAR.on?'<div class="approw"><button class="apphome" data-act="apphome">‹ All games</button></div>':''}<div class="heroart">${typeof heroSVG==='function'?heroSVG():''}</div><h1>Cupola</h1><p class="tag2">A tile duel beneath a palace dome. Draft the sun and moon, set your plates, light the ceiling.</p>
-   <div class="panel"><label for="myname" style="margin-top:0">Your name</label><input type="text" id="myname" maxlength="8" value="${esc(myName)}" placeholder="Up to 8 letters" autocomplete="off">
+  return `<div class="home"><div class="hl">${NEAR.on?'<div class="approw"><button class="apphome" data-act="apphome">‹ All games</button></div>':''}<div class="heroart">${typeof heroSVG==='function'?heroSVG():''}</div><h1>Cupola</h1><p class="tag2">A tile duel beneath a palace dome. Draft the sun and moon, set your plates, light the ceiling.</p></div>
+   <div class="hr"><div class="panel"><label for="myname" style="margin-top:0">Your name</label><input type="text" id="myname" maxlength="8" value="${esc(myName)}" placeholder="Up to 8 letters" autocomplete="off">
     <div class="grid2"><button class="btn main" data-act="hostnet">Host online</button><button class="btn main" data-act="joinnet">Join online</button>
      ${snd?'<button class="btn sea" data-act="hostsnd">Host by sound</button><button class="btn sea" data-act="joinsnd">Join by sound</button>':''}
      ${NEAR.on?'<button class="btn sea" data-act="hostnear">Host nearby</button><button class="btn sea" data-act="joinnear">Join nearby</button>':''}</div>
@@ -2217,9 +2257,9 @@ function homeHTML(){
      <div class="row"><span>Chime when it’s my turn<br><small class="sub">Vs the computer and online</small></span><button class="switch ${prefs.beep?'on':''}" data-act="pref" data-p="beep" aria-label="Turn chime"></button></div>
      ${alertsHTML(true)}
     </details>
-    <p class="sub" style="text-align:center;margin-bottom:0"><button data-act="primer" style="text-decoration:underline;color:var(--gold2);min-height:44px">How to play</button></p></div>
-   ${list.length?`<div class="panel" style="margin-top:14px"><h3 class="ff" style="margin-top:0;color:var(--gold2)">Your games</h3>${list.map(g=>`<div class="grow"><div class="gi2"><b>${esc(g.names.A)} vs ${esc(g.names.B)}</b><span>${esc(g.sum||'')}</span><span class="sub">${g.role==='local'?(g.bot?'Vs the computer':'One phone'):g.table?'Table · '+NEAR.word(g.gid):(g.net.internet?NEAR.word(g.gid):'')+(g.net.internet&&g.net.sound?' + ':'')+(g.net.sound?'Sound':'')+(!g.net.internet&&!g.net.sound?'Not linked':'')} · code <span class="code">${g.gid}</span></span></div><button class="pill" data-act="gopen" data-g="${g.gid}">Open</button><button class="pill ghost" data-act="gdel" data-g="${g.gid}" aria-label="Delete game">✕</button></div>`).join('')}</div>`:''}
-   <p class="sub" style="text-align:center;margin-top:18px;opacity:.6">build ${esc(BUILD)}</p>
+    <p class="sub" style="text-align:center;margin-bottom:0"><button data-act="primer" style="text-decoration:underline;color:var(--gold2);min-height:44px">How to play</button></p></div></div>
+   <div class="hg">${list.length?`<div class="panel" style="margin-top:14px"><h3 class="ff" style="margin-top:0;color:var(--gold2)">Your games</h3>${list.map(g=>`<div class="grow"><div class="gi2"><b>${esc(g.names.A)} vs ${esc(g.names.B)}</b><span>${esc(g.sum||'')}</span><span class="sub">${g.role==='local'?(g.bot?'Vs the computer':'One phone'):g.table?'Table · '+NEAR.word(g.gid):(g.net.internet?NEAR.word(g.gid):'')+(g.net.internet&&g.net.sound?' + ':'')+(g.net.sound?'Sound':'')+(!g.net.internet&&!g.net.sound?'Not linked':'')} · code <span class="code">${g.gid}</span></span></div><button class="pill" data-act="gopen" data-g="${g.gid}">Open</button><button class="pill ghost" data-act="gdel" data-g="${g.gid}" aria-label="Delete game">✕</button></div>`).join('')}</div>`:''}</div>
+   <p class="sub hb" style="text-align:center;margin-top:18px;opacity:.6">build ${esc(BUILD)}</p>
   </div>`;
 }
 
@@ -2654,11 +2694,36 @@ function setState(N, local){
 function summarize(g,s){
   try{ if(!s){ const st=P.replay(g); s=st[st.length-1]; } }catch(e){ return; }
   const n=g.names;
+  g.over = s.phase==='over'; g.act = g.over ? null : seatW(s.cur);
   g.sum = s.phase==='over' ? (s.final.winner<0?`Finished: a draw, ${s.final.players[0].total} each`:`Finished: ${n[seatW(s.final.winner)]} won ${s.final.players[s.final.winner].total}–${s.final.players[1-s.final.winner].total}`)
     : !g.mySeat && !g.table && g.role==='join' ? 'Waiting for the host’s invite'
     : s.phase==='setup' ? `Setup · ${n[seatW(s.cur)]} to pick a plate`
     : `Round ${s.round} of 5 · ${n[seatW(s.cur)]} to play · ${s.players[0].score}–${s.players[1].score}`;
 }
+// The app's list of games in progress: one entry per unfinished game, the latest first. Also read by ?applist=1 before
+// the rest of the page has started, so it only uses what's ready by then.
+function ongoingList(gs){
+  return Object.values(gs||{}).filter(g=>g && g.gid && g.names).map(g=>{
+    if(!('over' in g)) summarize(g);
+    if(g.over || /^Finished/.test(g.sum||'')) return null;
+    const mode = g.role==='local' ? (g.bot?'Vs computer':'One device') : g.table ? 'Table' : NEAR.has(g.gid) ? 'Nearby' : 'Online';
+    const e = {id: g.gid, title: `${g.names.A} vs ${g.names.B}`, detail: (g.sum||'').replace(/ · [^·]* to (play|pick a plate)/, ''), mode, at: g.updated || g.created || 0};
+    if((mode==='Online' || mode==='Nearby') && g.mySeat && g.act) e.turn = g.oneSeat ? g.oneSeat===g.mySeat : g.act===g.mySeat;
+    return e;
+  }).filter(Boolean).sort((a,b)=>b.at-a.at).slice(0,20);
+}
+function tellOngoing(gs){ try{ const a = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app; if(a) a.postMessage({op: 'ongoing', list: ongoingList(gs)}); }catch(_){} }
+function soonTell(){ clearTimeout(tellTimer); tellTimer = setTimeout(() => tellOngoing(games), 250); }
+// The app opens one of them: as its Open button in Your games does, from whatever is showing.
+window.__openSaved = id => {
+  if(!games[id]) return false;
+  ui.sheet=null; ui.pending=null; ui.sel=null; ui.hint=null; ui.recap=null; ui.invite=null; ui.toastQ=[]; ui.joinBox=false; ui.asTable=false;
+  if(ui.joining){ ui.joining=null; if(SND.started) SND.stop(); }
+  if(ui.nearBox){ ui.nearBox=false; NEAR.browse(null); }
+  if(G && G.gid===id && !ui.home){ if(S && S.phase==='over') ui.overSeen=S._v; render(); maybeBot(); return true; }
+  if(G && !ui.home) goHome();
+  openGame(id); return true;
+};
 function saveStore(){ if(G && S){ G.updated=Date.now(); summarize(G,S); } LS.set('games',games); LS.set('cur', G && !ui.home ? G.gid : null); }
 function makeGame(o){ const gid=o.gid||P.newGid();
   return Object.assign({created:Date.now(),updated:Date.now(),names:{A:'Player 1',B:'Player 2'},moves:[],tab:prefs.tab||'S',role:'local',bot:false,hostSeat:null,mySeat:null,oneSeat:null,xAt:0,hadX:false,
@@ -3129,7 +3194,12 @@ importOld();
       games[g]=makeGame({gid:g,tab:P.TABS[t]?t:'S',role,hostSeat:h,mySeat:s,names:{A:P.cleanName(q.get('a'))||'Player 1',B:P.cleanName(q.get('b'))||'Player 2'},net:{internet:true,sound:false},joined:true,sentJnet:true}); }
     else games[g].net.internet=true;
     LS.set('games',games); openGame(g);
-  } else { const cur=LS.get('cur',null); if(cur && games[cur]) openGame(cur); else render(); }
+  } else {
+    // ?open=<code>: the app's list of games in progress opens that one, instead of what was open last
+    const o=q.get('open'); if(q.has('open')){ q.delete('open'); try{ history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')); }catch(_){} }
+    const cur=(o&&games[o])?o:LS.get('cur',null); if(cur && games[cur]) openGame(cur); else render();
+  }
+  tellOngoing(games);
 }
 }
 /*@@UI-END@@*/
