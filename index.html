@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cupola">
-<meta name="build" content="20261229-0100-c3ab1cd8">
+<meta name="build" content="20261229-0932-658b209c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1926,12 +1926,15 @@ const CN = E.COLOR_NAMES;
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BUILD = (document.querySelector('meta[name=build]')||{}).content || 'dev';
 // Pocket Table lists every game in progress on its home page: ?applist=1 only tells it, then stops (no connecting,
-// no sound, nothing written). On the website there's no app to tell.
+// no sound, nothing written). ?appdelete=<code>: the app deletes that game while this page isn't open; it stops here
+// too, writing only that deletion and telling the new list once. On the website there's no app to tell.
 let tellTimer = 0;
-if (/[?&]applist=1/.test(location.search)) {
-  let gs = {}; try { gs = JSON.parse(localStorage.getItem('cupola.games') || '{}') || {}; } catch (_) {}
-  tellOngoing(gs); throw new Error('applist: the list is told, nothing else runs');
-}
+{ const del = new URLSearchParams(location.search).get('appdelete');
+  if (del !== null || /[?&]applist=1/.test(location.search)) {
+    let gs = {}; try { gs = JSON.parse(localStorage.getItem('cupola.games') || '{}') || {}; } catch (_) {}
+    if (del && Object.prototype.hasOwnProperty.call(gs, del)) forgetGame(gs, del, () => { try { localStorage.setItem('cupola.games', JSON.stringify(gs)); } catch (_) {} });   // before the list: listing fills in old games' details, which mustn't be written
+    tellOngoing(gs); throw new Error(del !== null ? 'appdelete: the game is deleted and the list told, nothing else runs' : 'applist: the list is told, nothing else runs');
+  } }
 
 // ---------- prefs (this device only). Keys start "cupola."; values are JSON, but very old ones were plain text ----------
 const LS = {get(k,d){ try{ const v=localStorage.getItem('cupola.'+k); if(v==null) return d; try{ return JSON.parse(v); }catch(_){ return v; } }catch(e){ return d; } },
@@ -2254,7 +2257,7 @@ function homeHTML(){
      <label>Scoring tablets for new games</label><div class="seat3">${['S','T','U'].map(k=>`<button data-act="tab" data-t="${k}" class="${tab===k?'on':''}">${k==='S'?'Starter':k==='T'?'3 random':'4 random'}</button>`).join('')}</div>
      <p class="tabhelp">${tab==='S'?'Full rows, full columns and diagonals. Best for a first game.':tab==='T'?'Three tablets drawn at random from eight.':'Four tablets drawn at random from eight: more to aim for.'} The host’s choice is used when playing online.</p>
      <label for="name2">Other player’s name (one phone)</label><input type="text" id="name2" maxlength="8" value="${esc(LS.get('name2','Player 2'))}" autocomplete="off">
-     <div class="row"><span>Chime when it’s my turn<br><small class="sub">Vs the computer and online</small></span><button class="switch ${prefs.beep?'on':''}" data-act="pref" data-p="beep" aria-label="Turn chime"></button></div>
+     <div class="row"><span>Chime when it’s my turn<br><small class="sub">${appFx()?'Vs the computer and online':'Off in Pocket Table’s settings'}</small></span><button class="switch ${prefs.beep?'on':''}" data-act="pref" data-p="beep" aria-label="Turn chime"></button></div>
      ${alertsHTML(true)}
     </details>
     <p class="sub" style="text-align:center;margin-bottom:0"><button data-act="primer" style="text-decoration:underline;color:var(--gold2);min-height:44px">How to play</button></p></div></div>
@@ -2486,7 +2489,7 @@ function menuHTML(){
    <h3>Help</h3>
    <div class="row"><span>Coach tips & suggestions</span><button class="switch ${prefs.coach?'on':''}" data-act="pref" data-p="coach" aria-label="Coach"></button></div>
    <div class="row"><span>Flash the screen when it’s my turn<br><small class="sub">Two-phone games</small></span><button class="switch ${prefs.flash?'on':''}" data-act="pref" data-p="flash" aria-label="Turn flash"></button></div>
-   <div class="row"><span>Chime when it’s my turn<br><small class="sub">Vs the computer and online</small></span><button class="switch ${prefs.beep?'on':''}" data-act="pref" data-p="beep" aria-label="Turn chime"></button></div>
+   <div class="row"><span>Chime when it’s my turn<br><small class="sub">${appFx()?'Vs the computer and online':'Off in Pocket Table’s settings'}</small></span><button class="switch ${prefs.beep?'on':''}" data-act="pref" data-p="beep" aria-label="Turn chime"></button></div>
    <div class="row"><span>Between-turn recap<br><small class="sub">What the other player’s move changed</small></span><button class="switch ${prefs.recap?'on':''}" data-act="pref" data-p="recap" aria-label="Turn recap"></button></div>
    <div class="row"><span>Reset one-time rule tips</span><button class="pill ghost" data-act="resettips">Reset</button></div>
    ${net||G.bot?'':`<h3>Players</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input type="text" id="rnA" maxlength="8" value="${nm('A')}" aria-label="First player’s name"><input type="text" id="rnB" maxlength="8" value="${nm('B')}" aria-label="Second player’s name"></div><div class="actions"><button class="btn alt" data-act="rename">Save names</button></div>`}
@@ -2631,15 +2634,24 @@ function countUp(){ document.querySelectorAll('#layer [data-count]').forEach((n,
   const step=t=>{ const p=Math.min(1,Math.max(0,(t-t0)/900)); n.textContent=Math.round(to*p*(2-p)); if(p<1) requestAnimationFrame(step); }; requestAnimationFrame(step); }); }
 function turnFlash(){ const f=$('#fx'); if(!f) return; f.querySelectorAll('.turnflash').forEach(e=>e.remove()); const n=document.createElement('div'); n.className='turnflash'+(RM?' calm':''); f.appendChild(n); setTimeout(()=>n.remove(),1400); }
 let audio=null;
+// In Pocket Table the app has a sound effects switch of its own (games-ios/docs/LAYOUT.md, section 5): window.__appAudio.fx,
+// set before this page starts, and an 'appaudio' event when it changes. The chime sounds only when both its switch here and
+// the app's are on. The website has no __appAudio, so there only the switch here counts.
+function appFx(){ return (window.__appAudio||{}).fx !== false; }
+const tones = new Set();      // the chime's notes still sounding, to stop at once when the app turns effects off
+addEventListener('appaudio', () => {
+  if(!appFx()) for(const o of [...tones]){ try{ o.stop(); }catch(e){} tones.delete(o); }
+  if(ui.sheet) renderLayer();
+});
 document.addEventListener('pointerdown', () => {
-  if(!prefs.beep || (G && G.net && G.net.sound)) return;     // sound games leave the audio to the chirps
+  if(!prefs.beep || !appFx() || (G && G.net && G.net.sound)) return;     // sound games leave the audio to the chirps
   try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)(); else if(audio.state==='suspended') audio.resume(); }catch(e){}
 }, {passive:true});
 function chime(){
   try{ if(navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate([60,40,60]); }catch(e){}
-  if(!prefs.beep || !audio || (G && G.net && G.net.sound)) return;
+  if(!prefs.beep || !appFx() || !audio || (G && G.net && G.net.sound)) return;
   try{ const t0=audio.currentTime;
-    [[784,0],[1047,.12]].forEach(([f,d])=>{ const o=audio.createOscillator(), g=audio.createGain(); o.type='sine'; o.frequency.value=f; o.connect(g); g.connect(audio.destination);
+    [[784,0],[1047,.12]].forEach(([f,d])=>{ const o=audio.createOscillator(), g=audio.createGain(); o.type='sine'; o.frequency.value=f; o.connect(g); g.connect(audio.destination); tones.add(o); o.onended=()=>tones.delete(o);
       g.gain.setValueAtTime(.0001,t0+d); g.gain.exponentialRampToValueAtTime(.22,t0+d+.02); g.gain.exponentialRampToValueAtTime(.0001,t0+d+.35); o.start(t0+d); o.stop(t0+d+.4); });
   }catch(e){}
 }
@@ -2712,7 +2724,14 @@ function ongoingList(gs){
     return e;
   }).filter(Boolean).sort((a,b)=>b.at-a.at).slice(0,20);
 }
-function tellOngoing(gs){ try{ const a = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app; if(a) a.postMessage({op: 'ongoing', list: ongoingList(gs)}); }catch(_){} }
+// canDelete: the app may offer Delete on these rows; it calls __deleteSaved(code), or loads ?appdelete=<code> when this page isn't open
+function tellOngoing(gs){ try{ const a = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app; if(a) a.postMessage({op: 'ongoing', list: ongoingList(gs), canDelete: true}); }catch(_){} }
+// Deleting a saved game, for Delete in Your games and for the app (__deleteSaved, ?appdelete): the game goes from the saved
+// games (save writes them, or goes home when it was open) and, in the app, its nearby marks go with it. SYNC's
+// once-a-second tick would forget those anyway; ?appdelete stops before there is a tick. Turn alerts are this device's,
+// not the game's: nothing to drop.
+function forgetGame(gs, id, save){ delete gs[id]; save(); if(NEAR.on) NEAR.keep(x => x!==id); }
+function ownSave(id){ return () => { if(G&&G.gid===id) goHome(); else { LS.set('games',games); render(); } }; }
 function soonTell(){ clearTimeout(tellTimer); tellTimer = setTimeout(() => tellOngoing(games), 250); }
 // The app opens one of them: as its Open button in Your games does, from whatever is showing.
 window.__openSaved = id => {
@@ -2723,6 +2742,13 @@ window.__openSaved = id => {
   if(G && G.gid===id && !ui.home){ if(S && S.phase==='over') ui.overSeen=S._v; render(); maybeBot(); return true; }
   if(G && !ui.home) goHome();
   openGame(id); return true;
+};
+// The app deletes one of them (it has asked the player already): as Delete in Your games does, closing menus and pop-ups
+// first, and going home if it was open. False if there's no such game.
+window.__deleteSaved = id => {
+  if(!Object.prototype.hasOwnProperty.call(games,id)) return false;
+  if(G && G.gid===id){ ui.sheet=null; ui.pending=null; ui.sel=null; ui.hint=null; ui.recap=null; ui.invite=null; ui.toastQ=[]; goHome(); }   // home first, while the game is still there to close
+  forgetGame(games, id, ownSave(id)); clearTimeout(tellTimer); tellOngoing(games); return true;
 };
 function saveStore(){ if(G && S){ G.updated=Date.now(); summarize(G,S); } LS.set('games',games); LS.set('cur', G && !ui.home ? G.gid : null); }
 function makeGame(o){ const gid=o.gid||P.newGid();
@@ -3091,7 +3117,7 @@ document.addEventListener('click', ev=>{
     case 'local': { saveName(); const g=makeGame({role:'local'}); g.names={A:myName||'Player 1', B:P.cleanName(LS.get('name2','Player 2'))||'Player 2'}; games[g.gid]=g; openGame(g.gid,{fresh:true}); break; }
     case 'bot': { saveName(); const g=makeGame({role:'local',bot:true}); g.names={A:myName||'You', B:'Computer'}; games[g.gid]=g; openGame(g.gid,{fresh:true}); break; }
     case 'gopen': openGame(d.g); break;
-    case 'gdel': ui.pending=()=>{ delete games[d.g]; if(G&&G.gid===d.g) goHome(); else { LS.set('games',games); render(); } };
+    case 'gdel': ui.pending=()=>forgetGame(games, d.g, ownSave(d.g));
       openSheet({k:'confirm',title:'Delete this game?',text:`${esc(games[d.g].names.A)} vs ${esc(games[d.g].names.B)} (code ${d.g}) will be removed from this phone.`,ok:'Delete'}); break;
     // ----- linking
     case 'tnet': if(!isNet() || NEAR.has(G.gid)) break; G.net.internet=!G.net.internet;

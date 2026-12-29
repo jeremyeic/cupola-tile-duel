@@ -327,7 +327,133 @@ def t_sound(pw, proto='GGWAVE_PROTOCOL_ULTRASOUND_FAST'):
     ctx.close(); shutil.rmtree(tmp, ignore_errors=True)
     return ok
 
-TESTS = {'online': t_online, 'alerts': t_alerts, 'seat': t_seat, 'onephone': t_onephone, 'upgrade': t_upgrade, 'bot': t_bot, 'oldsave': t_oldsave, 'sound': None}
+# ---------- Pocket Table: deleting games in progress, and the app's own sound switch (games-ios/docs/LAYOUT.md 3-5) ----------
+# The app's bridges, as stand-ins that only keep what the page sent ([bridge, message] in window.__sent), as games-ios/tests/desktop/screens.py does.
+APP_STUB = """(() => { window.__sent = [];
+  const h = n => ({postMessage: m => { try { window.__sent.push([n, JSON.parse(JSON.stringify(m))]); } catch (_) {} }});
+  window.webkit = {messageHandlers: {app: h('app'), nearby: h('nearby')}}; })();"""
+# Counts audio contexts made, oscillators made, and oscillators stopped at once (stop() with no time: the chime's own
+# stops always give one). __cutOnChime: the app turns effects off right after a chime starts, while it sounds.
+AUDIO_SPY = """(() => { window.__ac = 0; window.__osc = 0; window.__stopNow = 0; const AC = window.AudioContext; if (!AC) return;
+  window.AudioContext = class extends AC { constructor(...a){ super(...a); window.__ac++; } };
+  const mk = AC.prototype.createOscillator;
+  AC.prototype.createOscillator = function(){ const o = mk.call(this); window.__osc++; const st = o.stop.bind(o);
+    o.stop = (...a) => { if (!a.length) window.__stopNow++; return st(...a); };
+    if (window.__cutOnChime) { window.__cutOnChime = false; setTimeout(() => { window.__appAudio = {fx: false, music: true}; dispatchEvent(new Event('appaudio')); }, 0); }
+    return o; }; })();"""
+STORE = '() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; }'
+BASE = URL.rsplit('/', 1)[0] + '/'
+def app_page(browser, errs, audio=None, app=True):
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, service_workers='block'); ctx.add_init_script(INIT)
+    if app: ctx.add_init_script(APP_STUB)
+    if audio is not None: ctx.add_init_script('window.__appAudio = %s;' % json.dumps(audio))
+    ctx.add_init_script(AUDIO_SPY)
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append('PAGEERROR ' + str(e)[:300])); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:200]))
+    return pg
+def sent(pg, op=None): return [m for m in pg.evaluate('() => window.__sent || []') if op is None or (m[1] or {}).get('op') == op]
+def ongoing(pg):
+    o = sent(pg, 'ongoing'); return o[-1][1] if o else None
+def app_home(pg):
+    """Back to the home screen as a fresh start does (nothing open last)."""
+    pg.evaluate("() => localStorage.removeItem('cupola.cur')"); pg.goto(URL); pg.wait_for_function('() => window.__CU && window.__CU.ui.home && !window.__CU.G', timeout=8000)
+def app_new(pg, how):
+    """A new saved game made with the home screen's own buttons: 'local', 'bot' or 'near' (hosted). Its code."""
+    app_home(pg); before = set(cu(pg, 'Object.keys(c.games)'))
+    pg.click('[data-act=%s]' % {'local': 'local', 'bot': 'bot', 'near': 'hostnear'}[how])
+    pg.wait_for_function('() => window.__CU.G', timeout=8000); pg.wait_for_timeout(300)
+    new = set(cu(pg, 'Object.keys(c.games)')) - before
+    return new.pop() if len(new) == 1 else None
+def t_app(browser):
+    errs = []; pg = app_page(browser, errs); pg.goto(URL); pg.wait_for_timeout(400)
+    o = ongoing(pg); check('app: the list of games in progress says the app may delete them', o is not None and o.get('canDelete') is True, o)
+    gl, gb, gn = app_new(pg, 'local'), app_new(pg, 'bot'), app_new(pg, 'near')
+    check('app: one-device, vs computer and nearby games made', gl and gb and gn, (gl, gb, gn))
+    near = lambda: pg.evaluate("() => [JSON.parse(localStorage.getItem('near.gids') || '[]'), JSON.parse(localStorage.getItem('near.hosts') || '[]')]")
+    check('app: the nearby game is marked nearby', all(gn in l for l in near()), near())
+    saved = lambda: json.loads(pg.evaluate("() => localStorage.getItem('cupola.games') || '{}'"))
+    app_home(pg); pg.evaluate('() => { window.__sent.length = 0; }')
+    r = pg.evaluate('(id) => window.__deleteSaved(id)', gl); o = ongoing(pg)
+    check('app: __deleteSaved deletes a one-device game', r is True and gl not in saved() and gl not in cu(pg, 'Object.keys(c.games)'), r)
+    check('app: ...and tells the new list at once, with canDelete', o and o.get('canDelete') is True and gl not in [e['id'] for e in o['list']] and {gb, gn} <= {e['id'] for e in o['list']}, o)
+    check('app: ...and the home screen no longer shows it', pg.locator('[data-act=gopen][data-g="%s"]' % gl).count() == 0 and pg.locator('[data-act=gopen][data-g="%s"]' % gb).count() == 1)
+    pg.evaluate('(id) => window.__openSaved(id)', gb); pg.wait_for_function('(id) => window.__CU.G && window.__CU.G.gid === id', arg=gb, timeout=5000); pg.wait_for_timeout(300)
+    pg.evaluate("() => { const b = document.querySelector('[data-act=menu]'); if (b) b.click(); }"); pg.wait_for_timeout(200)
+    r = pg.evaluate('(id) => window.__deleteSaved(id)', gb); pg.wait_for_timeout(300)
+    st = cu(pg, "({G: !!c.G, home: c.ui.home, sheet: c.ui.sheet, cur: localStorage.getItem('cupola.cur'), shows: !!document.querySelector('.home')})")
+    check('app: deleting the open vs-computer game goes home and deletes it', r is True and not st['G'] and st['home'] and not st['sheet'] and st['shows'] and st['cur'] == 'null' and gb not in saved(), st)
+    pg.evaluate('(id) => window.__openSaved(id)', gn); pg.wait_for_function('(id) => window.__CU.G && window.__CU.G.gid === id', arg=gn, timeout=5000); pg.wait_for_timeout(300)
+    pg.evaluate('() => { window.__sent.length = 0; }'); r = pg.evaluate('(id) => window.__deleteSaved(id)', gn); pg.wait_for_timeout(300)
+    closed = [m for m in sent(pg, 'close') if m[0] == 'nearby' and m[1].get('gid') == gn]
+    check('app: deleting the open nearby game closes it nearby, goes home, deletes it and its nearby marks', r is True and closed and cu(pg, '!c.G && c.ui.home') and gn not in saved() and not any(gn in l for l in near()), (closed, near()))
+    check('app: __deleteSaved of an unknown game is false', pg.evaluate("() => window.__deleteSaved('zzzzz')") is False and pg.evaluate("() => window.__deleteSaved('constructor')") is False)
+    o = ongoing(pg); check('app: the last list is empty', o and o['list'] == [], o)
+    keep, gone = app_new(pg, 'local'), app_new(pg, 'near'); keep2 = app_new(pg, 'bot'); app_home(pg)
+    ctx = pg.context; pg.close(); errs2 = []; pg = ctx.new_page(); pg.on('pageerror', lambda e: errs2.append(str(e)))
+    reqs, socks = [], []; pg.on('request', lambda q: reqs.append(q.url)); pg.on('websocket', lambda w: socks.append(w.url))
+    pg.goto(BASE + 'manifest.webmanifest'); before = pg.evaluate(STORE)
+    pg.goto(URL + '?applist=1'); pg.wait_for_function('() => (window.__sent || []).length >= 1', timeout=5000); pg.wait_for_timeout(800)
+    after, msgs = pg.evaluate(STORE), pg.evaluate('() => window.__sent')
+    check('app: ?applist=1 writes nothing', after == before, [k for k in set(before) | set(after) if before.get(k) != after.get(k)])
+    check('app: ?applist=1 tells the list once, with canDelete, and starts nothing', len(msgs) == 1 and msgs[0][1].get('canDelete') is True and {e['id'] for e in msgs[0][1]['list']} == {keep, gone, keep2} and pg.evaluate('() => typeof window.__CU') == 'undefined', msgs)
+    pg.goto(BASE + 'manifest.webmanifest'); before = pg.evaluate(STORE); reqs.clear()
+    pg.goto(URL + '?appdelete=' + gone); pg.wait_for_function('() => (window.__sent || []).length >= 1', timeout=5000); pg.wait_for_timeout(800)
+    after, msgs = pg.evaluate(STORE), pg.evaluate('() => window.__sent')
+    bg, ag = json.loads(before['cupola.games']), json.loads(after['cupola.games']); bg.pop(gone)
+    check('app: ?appdelete deletes that game and leaves the other saved games as they were', ag == bg and gone not in ag and keep in ag and keep2 in ag, (list(ag), list(bg)))
+    others = [k for k in set(before) | set(after) if k not in ('cupola.games', 'near.gids', 'near.hosts') and before.get(k) != after.get(k)]
+    check('app: ?appdelete writes nothing else', not others, others)
+    nb, na = [set(json.loads(before.get(k) or '[]')) for k in ('near.gids', 'near.hosts')], [set(json.loads(after.get(k) or '[]')) for k in ('near.gids', 'near.hosts')]
+    check("app: ?appdelete forgets only that game's nearby marks", gone in nb[0] and na == [nb[0] - {gone}, nb[1] - {gone}], (nb, na))
+    check('app: ?appdelete tells the new list once, with canDelete', len(msgs) == 1 and msgs[0][0] == 'app' and msgs[0][1].get('op') == 'ongoing' and msgs[0][1].get('canDelete') is True and {e['id'] for e in msgs[0][1]['list']} == {keep, keep2}, msgs)
+    relay = INIT.split("'")[1]
+    check('app: ?appdelete opens, plays and connects nothing', pg.evaluate('() => typeof window.__CU') == 'undefined' and pg.evaluate('() => window.__ac') == 0 and not socks and not any(u.startswith(relay) or 'game-relay' in u or 'ntfy' in u for u in reqs), (reqs, socks))
+    check('app: ?appdelete stops only with its own message', all('appdelete' in e or 'applist' in e for e in errs2), errs2)
+    pg.goto(BASE + 'manifest.webmanifest'); before = pg.evaluate(STORE)
+    pg.goto(URL + '?appdelete=zzzzz'); pg.wait_for_function('() => (window.__sent || []).length >= 1', timeout=5000); pg.wait_for_timeout(500)
+    check('app: ?appdelete of an unknown game writes nothing and tells the list', pg.evaluate(STORE) == before and len(pg.evaluate('() => window.__sent')) == 1)
+    pg.goto(URL); pg.wait_for_function('() => window.__CU', timeout=8000); pg.wait_for_timeout(300)
+    pg.click('[data-act=gdel][data-g="%s"]' % keep); pg.click('[data-act=confirmok]'); pg.wait_for_timeout(500); o = ongoing(pg)
+    check('app: Delete in Your games still deletes, and the list follows', keep not in saved() and keep2 in saved() and o and keep not in [e['id'] for e in o['list']] and o.get('canDelete') is True, o)
+    check('app: no page errors', not errs, errs[:4])
+    ctx.close()
+
+def t_appsound(browser):
+    """The turn chime against window.__appAudio.fx (set before load, then the appaudio event): counted oscillators."""
+    def bot_turn(pg, first=False):
+        """Play one move vs the computer (the first by tapping) and wait for its answer. Oscillators made meanwhile."""
+        n = pg.evaluate('() => window.__osc'); m0 = cu(pg, 'c.G ? c.G.moves.length : 0')
+        if first:
+            pg.click('[data-act=bot]'); pg.wait_for_function('() => window.__CU.G', timeout=8000)
+            def ready():
+                if pg.locator('.scrim [data-act=close]').count(): pg.locator('.scrim [data-act=close]').first.click()
+                return cu(pg, 'c.canAct() && !c.ui.sheet')
+            wait(ready, 8, 0.2)
+            pg.click('[data-act=disp][data-i="0"]'); pg.click('[data-act=slot][data-s="4"]'); pg.click('[data-act=place]')
+        else:
+            pg.click('header.top h1'); move_once(pg)            # a touch, as a player's would be, then a move
+        ok = wait(lambda: cu(pg, "c.canAct() && c.S.phase !== 'over' && c.G.moves.length >= %d" % (m0 + 2)), 8); pg.wait_for_timeout(300)      # its answer too
+        if not ok: print('   bot turn:', cu(pg, '[c.canAct(), c.G.moves.length, c.ui.sheet && c.ui.sheet.k, c.S.phase]'))
+        return ok, pg.evaluate('() => window.__osc') - n
+    errs = []
+    w = app_page(browser, errs, app=False); w.goto(URL); ok, n = bot_turn(w, True)
+    check('sound: on the website the chime sounds as before', ok and n >= 2, (ok, n)); w.context.close()
+    a = app_page(browser, errs, {'fx': False}); a.goto(URL); ok, n = bot_turn(a, True)
+    check('sound: app effects off before load: no chime, no audio made', ok and n == 0 and a.evaluate('() => window.__ac') == 0, (ok, n))
+    a.click('[data-act=menu]'); a.wait_for_timeout(200)
+    check('sound: the menu says the app has effects off', 'Off in Pocket Table’s settings' in a.inner_text('.sheet'))
+    a.evaluate('() => { window.__appAudio = {fx: true, music: true}; dispatchEvent(new Event("appaudio")); }'); a.wait_for_timeout(100)
+    check('sound: ...and no longer once it is on', 'Off in Pocket Table' not in a.inner_text('.sheet') and 'Vs the computer and online' in a.inner_text('.sheet'))
+    a.keyboard.press('Escape'); a.evaluate("() => { const c = window.__CU; c.ui.sheet = null; c.render(); }")
+    ok, n = bot_turn(a)
+    check('sound: app effects on: the chime sounds', ok and n >= 2, (ok, n))
+    check("sound: the player's own switch keeps its saved value", cu(a, 'c.prefs.beep') is True)
+    a.evaluate('() => { window.__cutOnChime = true; window.__stopNow = 0; }'); ok, n = bot_turn(a)
+    check('sound: app effects off while a chime sounds: it stops at once', ok and n >= 2 and a.evaluate('() => window.__stopNow') >= 2, (ok, n, a.evaluate('() => window.__stopNow')))
+    ok, n = bot_turn(a)
+    check('sound: ...and the next chime stays silent', ok and n == 0, (ok, n))
+    check('sound: no page errors', not errs, errs[:4]); a.context.close()
+
+TESTS = {'online': t_online, 'alerts': t_alerts, 'seat': t_seat, 'onephone': t_onephone, 'upgrade': t_upgrade, 'bot': t_bot, 'oldsave': t_oldsave, 'app': t_app, 'appsound': t_appsound, 'sound': None}
 if __name__ == '__main__':
     pick = sys.argv[1:] or list(TESTS)
     with sync_playwright() as pw:
