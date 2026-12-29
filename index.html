@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cupola">
-<meta name="build" content="20261229-0932-658b209c">
+<meta name="build" content="20261229-1103-3dc4927c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1954,6 +1954,15 @@ let games = LS.get('games', {}) || {};
 if(typeof games!=='object' || Array.isArray(games)) games = {};
 let G = null, S = null, stack = [], applied = 0;
 let myName = P.cleanName(LS.get('name','') || LS.get('slname','') || '');
+// One name for every game in Pocket Table (games-ios/docs/LAYOUT.md, section 6): window.__appPlayer = {name}, set before this
+// page starts, and an 'appplayer' event when it changes. A name there is this device's player's own name here: cleaned as the
+// name box would (8 at most, then cleanName) and saved as this game's own. Names in games already started stay as they are.
+// When the player's own name box is saved with a new name, the app is told; while the app has no name, the one saved here
+// goes once, at start. The website has no __appPlayer and no app to tell.
+function appName(){ const p=window.__appPlayer; return p&&p.name ? P.cleanName(String(p.name).slice(0,8)) : ''; }
+function tellName(){ try{ const a=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.app; if(a&&myName) a.postMessage({op:'name',name:myName}); }catch(_){} }
+{ const n=appName(); if(n){ if(n!==myName){ myName=n; LS.set('name',n); } } else if(myName) tellName(); }
+addEventListener('appplayer',()=>{ const n=appName(); if(!n||n===myName) return; myName=n; LS.set('name',n); const el=$('#myname'); if(el) el.value=n; });
 const ui = {sheet:null, lastActor:null, overSeen:null, toastQ:[], home:true, joining:null, invite:null, joinBox:false,
   quietUntil:0, quietCap:0, tbase:null, recap:null, sel:null, hint:null, fresh:[], sgCache:null, upSeat:'A', upVia:null, shown:{}};
 const quiet = () => Date.now() < ui.quietUntil;
@@ -3004,7 +3013,7 @@ function refreshSync(){ const el=document.querySelector('.syncw'); if(el) el.out
 // ---------- events ----------
 function openSheet(s){ ui.sheet=s; renderLayer(); }
 function closeSheet(){ const was=ui.sheet; ui.sheet=null; renderLayer(); if(was && (was.k==='walk'||was.k==='round')) maybeBot(); }
-function saveName(){ const el=$('#myname'); if(el){ myName=P.cleanName(el.value); LS.set('name',myName); } const e2=$('#name2'); if(e2) LS.set('name2',P.cleanName(e2.value)||'Player 2'); }
+function saveName(){ const el=$('#myname'); if(el){ const was=myName; myName=P.cleanName(el.value); LS.set('name',myName); if(myName!==was) tellName(); } const e2=$('#name2'); if(e2) LS.set('name2',P.cleanName(e2.value)||'Player 2'); }
 // Join a game by its code: as a player, or as the table (a device with no seat).
 function joinGame(code){
   const t=!!ui.asTable; ui.asTable=false; ui.joinBox=false;
@@ -3104,7 +3113,7 @@ document.addEventListener('click', ev=>{
     case 'nearjoin': { saveName(); const code=d.g; if(!/^[0-9a-z]{5}$/.test(code||'')) break;
       NEAR.mark(code);   // joining: the device that made the game hosts it
       joinGame(code); break; }
-    case 'apphome': NEAR.home(); break;
+    case 'apphome': saveName(); NEAR.home(); break;      // a name just typed is kept, and goes to the app
     case 'hostsnd': soundStartOrWarn().then(ok=>{ if(ok) hostGame('sound'); }); break;
     case 'joinnet': saveName(); ui.asTable=false; if(ui.nearBox){ ui.nearBox=false; NEAR.browse(null); } ui.joinBox=true; render(); setTimeout(()=>{ const c=$('#jcode'); if(c) c.focus(); },60); break;
     case 'joingo': { saveName(); const code=($('#jcode').value||'').trim().toLowerCase();

@@ -453,7 +453,52 @@ def t_appsound(browser):
     check('sound: ...and the next chime stays silent', ok and n == 0, (ok, n))
     check('sound: no page errors', not errs, errs[:4]); a.context.close()
 
-TESTS = {'online': t_online, 'alerts': t_alerts, 'seat': t_seat, 'onephone': t_onephone, 'upgrade': t_upgrade, 'bot': t_bot, 'oldsave': t_oldsave, 'app': t_app, 'appsound': t_appsound, 'sound': None}
+def t_appname(browser):
+    """One name for every game (LAYOUT.md section 6): window.__appPlayer before load, the appplayer event, op 'name' posts."""
+    name_posts = lambda: [m[1].get('name') for m in sent(pg, 'name') if m[0] == 'app']
+    saved = lambda: pg.evaluate("() => localStorage.getItem('cupola.name')")
+    def load(q=''):
+        pg.goto(URL + q); pg.wait_for_function('() => window.__CU', timeout=8000); pg.wait_for_timeout(300)
+    errs = []; pg = app_page(browser, errs); ctx = pg.context; ctx.add_init_script("window.__appPlayer = window.__appPlayer || {name: ''};")
+    load(); check('name: no saved name and none in the app: nothing told', name_posts() == [], sent(pg))
+    pg.click('#myname'); pg.keyboard.type('Ana'); pg.wait_for_timeout(300)
+    check('name: typing alone saves nothing and tells nothing, as before', name_posts() == [] and saved() is None, (name_posts(), saved()))
+    pg.click('[data-act=joinnet]'); pg.wait_for_timeout(200)
+    check('name: once the box is saved, the app is told the new name', name_posts() == ['Ana'] and saved() == '"Ana"', (name_posts(), saved()))
+    pg.click('[data-act=joinnet]'); pg.wait_for_timeout(200)
+    check('name: saving the same name again tells nothing', name_posts() == ['Ana'], name_posts())
+    pg.click('#myname'); pg.keyboard.type('x'); pg.click('[data-act=apphome]'); pg.wait_for_timeout(200)
+    check('name: All games keeps a name just typed and tells it', name_posts()[-1:] == ['Anax'] and saved() == '"Anax"', name_posts())
+    pg.fill('#myname', 'Ana'); pg.click('[data-act=joinnet]')
+    load(); check('name: a saved name goes to the app once at start while the app has none', name_posts() == ['Ana'], name_posts())
+    pg.evaluate("() => { window.__sent.length = 0; document.querySelector('#name2').value = 'Di'; }"); pg.click('[data-act=joinnet]'); pg.wait_for_timeout(200)
+    check("name: the other player's name (one phone) tells the app nothing", name_posts() == [] and pg.evaluate("() => localStorage.getItem('cupola.name2')") == '"Di"', name_posts())
+    pg.fill('#myname', ''); pg.click('#myname'); pg.keyboard.type('Zoë Smith'); pg.click('[data-act=joinnet]'); pg.wait_for_timeout(200); typed = json.loads(saved())
+    check('name: the box keeps 8 letters, then cleans them', typed == 'Zo Smit', typed)
+    pg.fill('#myname', 'Ana'); pg.click('[data-act=joinnet]')
+    gl = app_new(pg, 'local'); names = lambda: json.loads(pg.evaluate("() => localStorage.getItem('cupola.games')"))[gl]['names']; before = names()
+    ctx.add_init_script("window.__appPlayer = {name: 'Zoë Smith'};"); app_home(pg)
+    check("name: the app's name, cleaned as the box does, is the saved name and fills the box", saved() == json.dumps(typed) and pg.input_value('#myname') == typed and name_posts() == [], (saved(), pg.input_value('#myname'), name_posts()))
+    pg.evaluate('() => { window.__sent.length = 0; window.__appPlayer = {name: "Ben"}; window.dispatchEvent(new Event("appplayer")); }'); pg.wait_for_timeout(200)
+    check("name: appplayer changes the saved name and the box, and isn't told back", saved() == '"Ben"' and pg.input_value('#myname') == 'Ben' and name_posts() == [], (saved(), name_posts()))
+    check('name: games already started keep their names', names() == before, (names(), before))
+    pg.evaluate('() => { window.__appPlayer = {name: ""}; window.dispatchEvent(new Event("appplayer")); }'); pg.wait_for_timeout(200)
+    check('name: an empty name from the app changes nothing', saved() == '"Ben"' and pg.input_value('#myname') == 'Ben')
+    pg.evaluate('() => { window.__appPlayer = {name: "Ben"}; }')
+    pg.click('[data-act=bot]'); pg.wait_for_function('() => window.__CU.G', timeout=5000)
+    check('name: a new game uses it', cu(pg, 'c.G.names.A') == 'Ben', cu(pg, 'c.G.names'))
+    check('name: no page errors', not errs, errs[:4])
+    for q in ('?applist=1', '?appdelete=zzzzz'):
+        pg.goto(BASE + 'manifest.webmanifest'); st = pg.evaluate(STORE)
+        pg.goto(URL + q); pg.wait_for_function('() => (window.__sent || []).length >= 1', timeout=5000); pg.wait_for_timeout(500)
+        check('name: %s tells no name and writes none' % q[1:], [m[1].get('op') for m in sent(pg)] == ['ongoing'] and pg.evaluate(STORE) == st, sent(pg))
+    ctx.add_init_script("window.__appPlayer = {name: ''};"); load()
+    check("name: with the app's name gone, the saved one is told at start", name_posts() == ['Ben'], name_posts())
+    ctx.close()
+    w = app_page(browser, errs, app=False); w.goto(URL); w.wait_for_timeout(300); w.fill('#myname', 'Ana'); w.click('[data-act=joinnet]'); w.goto(URL); w.wait_for_timeout(300)
+    check('name: the website keeps its own name as before', w.input_value('#myname') == 'Ana'); w.context.close()
+
+TESTS = {'online': t_online, 'alerts': t_alerts, 'seat': t_seat, 'onephone': t_onephone, 'upgrade': t_upgrade, 'bot': t_bot, 'oldsave': t_oldsave, 'app': t_app, 'appsound': t_appsound, 'appname': t_appname, 'sound': None}
 if __name__ == '__main__':
     pick = sys.argv[1:] or list(TESTS)
     with sync_playwright() as pw:
