@@ -135,6 +135,7 @@ def t_online(browser):
     g2 = cu(A, 'c.G.gid')
     check('rematch starts a new game', g2 != code and cu(A, 'c.G.moves.length') == 0, g2)
     check('the other phone is invited', wait(lambda: B2.locator('[data-act=invjoin]').count() == 1, 10))
+    B2.evaluate("() => { const c = window.__CU; c.ui.sheet = null; c.render(); }")    # B2 closes its round-5 scoring too, as a player would, so 'Join it' isn't under it
     if B2.locator('[data-act=invjoin]').count(): B2.click('[data-act=invjoin]')
     check('the other phone joins the rematch', wait(lambda: cu(B2, 'c.G.gid') == g2 and cu(A, 'c.G.joined') is True, 10), (cu(B2, 'c.G.gid'), cu(A, 'c.G.joined')))
     if B2.locator('.scrim [data-act=close]').count(): B2.locator('.scrim [data-act=close]').first.click()
@@ -533,11 +534,11 @@ def t_report(browser):
     from_menu(); check('report: the menu closes, the sheet opens', sheet().count() == 1 and not cu(pg, 'c.ui.sheet'))
     pg.keyboard.press('Escape'); check('report: Escape closes it', sheet().count() == 0)
     # the seat and alert secrets of the game's record never go (it keeps them itself)
-    pg.evaluate("() => { const G = window.__CU.G; G.alertIds = {A: 'aaaa1111', B: 'bbbb2222'}; G.nonce = 'n0n'; }")
+    pg.evaluate("() => { const G = window.__CU.G; G.alertIds = {A: 'aaaa1111', B: 'bbbb2222'}; G.nonce = 'n0n'; G.sentA = 'mine3333mine3333'; }")
     from_menu(); send('A move went wrong'); ok = got(2); r = RELAY.reports[1] if ok else {}
     g = (r.get('state') or {}).get('game') or {}; dump = json.dumps(r.get('state'))
     check('report: from a game, its record goes with it', ok and g.get('gid') == cu(pg, 'c.G.gid') and len(g.get('moves', [])) == moves(pg) == 1 and (r.get('state') or {}).get('home') is False and g.get('names'), (g.get('gid'), len(g.get('moves', []))))
-    check('report: no seat or alert secrets in the state, at any depth', ok and all(k not in dump for k in ('alertIds', 'nonce', 'aaaa1111', 'n0n')), dump[:300])
+    check('report: no seat or alert secrets in the state, at any depth', ok and all(k not in dump for k in ('alertIds', 'nonce', 'aaaa1111', 'n0n', 'mine3333')), dump[:300])
     check('report: and the game keeps its own', cu(pg, '[c.G.alertIds.A, c.G.nonce]') == ['aaaa1111', 'n0n'])
     closed()
     # untick the game: only the words

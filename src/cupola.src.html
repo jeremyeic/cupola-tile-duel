@@ -2160,7 +2160,7 @@ const ui = {sheet:null, lastActor:null, overSeen:null, toastQ:[], home:true, joi
   quietUntil:0, quietCap:0, tbase:null, recap:null, sel:null, hint:null, fresh:[], sgCache:null, upSeat:'A', upVia:null, shown:{}};
 // Report a problem (the REPORT block at the top): the open game's saved record (names, tablets, moves), the prefs, what is on screen
 REPORT.setup({game: 'cupola', name: () => myName,
-  state: () => ({home: ui.home, sheet: ui.sheet && ui.sheet.k, sel: ui.sel, over: !!(S && S.phase === 'over'), cur: G && G.gid, prefs, game: G || null, count: Object.keys(games).length})});
+  state: () => ({home: ui.home, sheet: ui.sheet && ui.sheet.k, sel: ui.sel, over: !!(S && S.phase === 'over'), cur: G && G.gid, prefs, game: G ? {...G, sentA: G.sentA ? 'set' : G.sentA} : null, count: Object.keys(games).length})});   // sentA is this device's own alert id
 const quiet = () => Date.now() < ui.quietUntil;
 
 const isNet = () => !!(G && G.role!=='local');
